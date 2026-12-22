@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyConfirmationReply,
+  isPreviewStillValid,
+} from "@/lib/confirmation";
+import { extractConstraintsFromMessage } from "@/lib/intent-constraints";
+
+describe("classifyConfirmationReply", () => {
+  it("accepts clear unconditional confirmations", () => {
+    for (const phrase of [
+      "yes",
+      "Yes!",
+      "yep",
+      "yeah",
+      "sure",
+      "ok",
+      "okay",
+      "confirm",
+      "confirm order",
+      "yes, confirm",
+      "yes please",
+      "go ahead",
+      "place the order",
+      "sounds good, place it",
+      "haan",
+      "haan confirm",
+      "yes, i confirm",
+    ]) {
+      expect(classifyConfirmationReply(phrase), `expected confirm for "${phrase}"`).toBe("confirm");
+    }
+  });
+
+  it("treats 'yes, but...' and edit/question replies as edit_or_other (NOT confirm)", () => {
+    for (const phrase of [
+      "yes, but add a coke",
+      "yes but make it two",
+      "ok add garlic naan",
+      "sure, swap the paneer for something less spicy",
+      "yes, wait is it spicy?",
+      "yes without peanuts",
+      "yeah actually remove that",
+      "maybe",
+      "yes 2",
+      "yes coke",
+      "sounds good, also extra raita",
+      "ok but under 300",
+      "confirm if it arrives in 20 min?",
+      "",
+    ]) {
+      expect(classifyConfirmationReply(phrase), `expected edit_or_other for "${phrase}"`).toBe(
+        "edit_or_other"
+      );
+    }
+  });
+
+  it("recognizes explicit cancellations", () => {
+    for (const phrase of ["no", "nope", "cancel", "cancel order", "never mind", "nahi", "stop"]) {
+      expect(classifyConfirmationReply(phrase), `expected cancel for "${phrase}"`).toBe("cancel");
+    }
+  });
+});
+
+describe("isPreviewStillValid", () => {
+  const now = new Date("2026-06-15T12:00:00.000Z");
+  const basePreview = {
+    id: "cfm_abc",
+    cartHash: "hash1",
+    totalAmount: 300,
+    restaurantId: "R001",
+    expiresAt: new Date(now.getTime() + 5 * 60_000),
+    usedAt: null,
+    dismissedAt: null,
+  };
+  const baseCart = {
+    restaurantId: "R001",
+    totalAmount: 300,
+    cartHash: "hash1",
+    itemCount: 1,
+  };
+
+  it("accepts a fresh matching preview", () => {
+    expect(isPreviewStillValid(basePreview, baseCart, now)).toEqual({ valid: true });
+  });
+
+  it("rejects missing, dismissed, used, expired, empty, or stale previews", () => {
+    expect(isPreviewStillValid(null, baseCart, now).valid).toBe(false);
+    expect(
+      isPreviewStillValid({ ...basePreview, dismissedAt: now }, baseCart, now).valid
+    ).toBe(false);
+    expect(
+      isPreviewStillValid({ ...basePreview, usedAt: now }, baseCart, now).valid
+    ).toBe(false);
+    expect(
+      isPreviewStillValid(
+        { ...basePreview, expiresAt: new Date(now.getTime() - 1000) },
+        baseCart,
+        now
+      ).valid
+    ).toBe(false);
+    expect(
+      isPreviewStillValid(basePreview, { ...baseCart, itemCount: 0 }, now).valid
+    ).toBe(false);
+    expect(
+      isPreviewStillValid(basePreview, { ...baseCart, cartHash: "hash2" }, now).valid
+    ).toBe(false);
+    expect(
+      isPreviewStillValid(basePreview, { ...baseCart, totalAmount: 600 }, now).valid
+    ).toBe(false);
+  });
+});
+
+describe("extractConstraintsFromMessage", () => {
+  it("extracts diet, allergens, hard budget, ETA, and spice without confusing minutes for rupees", () => {
+    const c1 = extractConstraintsFromMessage(
+      "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"
+    );
+    expect(c1.diet).toBe("veg");
+    expect(c1.excludeAllergens).toEqual(["peanut"]);
+    expect(c1.maxTotal).toBe(300);
+    expect(c1.maxEtaMinutes).toBe(30);
+
+    const c2 = extractConstraintsFromMessage("jain food, gluten free, mild, in 25 mins");
+    expect(c2.diet).toBe("jain");
+    expect(c2.excludeAllergens).toEqual(["gluten"]);
+    expect(c2.maxTotal).toBeUndefined();
+    expect(c2.maxEtaMinutes).toBe(25);
+    expect(c2.maxSpice).toBe(2);
+
+    const c3 = extractConstraintsFromMessage("allergic to milk and prawns, below ₹250");
+    expect(c3.excludeAllergens).toEqual(["dairy", "shellfish"]);
+    expect(c3.maxTotal).toBe(250);
+  });
+});
