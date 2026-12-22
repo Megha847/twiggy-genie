@@ -149,6 +149,12 @@ sequenceDiagram
    - Aggregates the user's most frequently ordered non-cancelled combo (breaking ties by recency).
    - Re-checks every dish against **current** restaurant open status, diet, allergens, and session constraints — and Genie still re-adds items through `/mcp` `add_to_cart` so safety checks always execute again at add time.
 
+4. **Browser voice input & output (`src/lib/voice.ts`, `src/components/GenieApp.tsx`):**
+   - Uses browser `SpeechRecognition` / `webkitSpeechRecognition` with an `en-IN` / `hi-IN` language switch, and optional spoken replies via `speechSynthesis` (`Voice On` / `Voice Off`, off by default).
+   - Voice input **only populates the message box** and sends as ordinary text, so every safety guard and confirmation rule (including `classifyConfirmationReply` for a spoken `"yes"` or `"haan"`) applies unchanged.
+   - `cleanTextForSpeech()` strips markdown and internal IDs before TTS playback; restaurant descriptions are never present in assistant replies (blocked server-side).
+   - Hides the mic button and shows a friendly browser note when `SpeechRecognition` isn't supported.
+
 ---
 
 ## 7. Known Limits
