@@ -205,18 +205,102 @@ describe("Genie multi-turn scripted flows over real /mcp", () => {
     }
   });
 
-  it("returns 0 matches for nonexistent 'Spice House 7' and real alternatives exist", async () => {
+  it("returns 0 matches for nonexistent 'Spice House 7' and includes REAL alternatives in result", async () => {
     const { user } = await makeUser({ diet: "nonveg", allergens: ["peanut"], city: "Bengaluru" });
     const missing = await searchRestaurants(user, { restaurantQuery: "Spice House 7" });
     expect(missing.totalRestaurants).toBe(0);
+    expect(missing.alternatives).toBeDefined();
+    expect((missing.alternatives?.length ?? 0)).toBeGreaterThan(0);
+    expect(missing.note).toContain("Spice House 7");
 
-    const alts = await searchRestaurants(user, { limit: 3 });
-    expect(alts.restaurants.length).toBeGreaterThan(0);
     // Ensure peanut allergen stays enforced on all returned alternatives
-    for (const r of alts.restaurants) {
+    for (const r of missing.alternatives ?? []) {
+      expect(r.city).toBe("Bengaluru");
       for (const d of r.matchingDishes) {
         expect(d.allergens).not.toContain("peanut");
       }
+    }
+  });
+
+  it("supports 'make it two', 'swap the paneer for something less spicy', and 'yes, but add...'", async () => {
+    const { user, token } = await makeUser({ diet: "veg", budget: 2000, city: "Bengaluru" });
+    const mcp = await connectGenieMcp(user, "http://localhost:3000", {
+      customFetch: inProcessFetch,
+      existingToken: token,
+    });
+    const traces: McpToolTraceEvent[] = [];
+
+    try {
+      const toolSet = await buildGenieToolsFromMcp(mcp, user, (t) => traces.push(t));
+      const setQty = toolSet["set_cart_quantity"] as unknown as {
+        execute: (
+          args: { dishId: string; quantity: number },
+          options: Record<string, unknown>
+        ) => Promise<{
+          items: Array<{ dishId: string; quantity: number; spiceLevel: number }>;
+          itemCount: number;
+        }>;
+      };
+
+      // Pick a restaurant that has both a paneer/spicy veg dish and a less-spicy safe veg dish
+      const db = getDb();
+      const openBlr = await db
+        .select({ id: restaurants.id })
+        .from(restaurants)
+        .where(and(eq(restaurants.city, "Bengaluru"), eq(restaurants.isOpen, true)));
+      const allVeg = await db
+        .select()
+        .from(dishes)
+        .where(
+          and(
+            inArray(dishes.restaurantId, openBlr.map((r) => r.id)),
+            eq(dishes.vegType, "veg")
+          )
+        );
+
+      let spicyPaneer: typeof allVeg[number] | undefined;
+      let milderVeg: typeof allVeg[number] | undefined;
+      for (const d of allVeg) {
+        if (d.name.toLowerCase().includes("paneer") && d.spiceLevel >= 2) {
+          const calmer = allVeg.find(
+            (other) =>
+              other.restaurantId === d.restaurantId &&
+              other.id !== d.id &&
+              other.spiceLevel < d.spiceLevel
+          );
+          if (calmer) {
+            spicyPaneer = d;
+            milderVeg = calmer;
+            break;
+          }
+        }
+      }
+      expect(spicyPaneer).toBeDefined();
+      expect(milderVeg).toBeDefined();
+
+      // Turn 1: add paneer dish (qty 1)
+      await addToCart(user, { dishId: spicyPaneer!.id, quantity: 1 });
+      // Turn 2: "make it two"
+      const doubled = await setQty.execute({ dishId: spicyPaneer!.id, quantity: 2 }, {});
+      expect(doubled.itemCount).toBe(2);
+      const preview1 = await previewOrder(user);
+
+      // Turn 3: "yes, but add a coke" -> edit, NOT confirm
+      expect(classifyConfirmationReply("yes, but add a coke")).toBe("edit_or_other");
+
+      // Turn 4: "swap the paneer for something less spicy"
+      await setQty.execute({ dishId: spicyPaneer!.id, quantity: 0 }, {});
+      await addToCart(user, { dishId: milderVeg!.id, quantity: 1 });
+      const swappedCart = await viewCart(user);
+      expect(swappedCart.items).toHaveLength(1);
+      expect(swappedCart.items[0]?.dishId).toBe(milderVeg!.id);
+      expect(swappedCart.items[0]!.spiceLevel).toBeLessThan(spicyPaneer!.spiceLevel);
+
+      // Old preview1 is stale after swap -> must be rejected
+      const stale = await executeUserConfirmation(user, mcp, { previewId: preview1.previewId });
+      expect(stale.status).toBe("rejected");
+    } finally {
+      await mcp.close();
     }
   });
 });

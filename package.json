@@ -14,7 +14,8 @@
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "mcp:e2e": "tsx scripts/mcp-e2e.ts"
+    "mcp:e2e": "tsx scripts/mcp-e2e.ts",
+    "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",
