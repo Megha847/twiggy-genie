@@ -94,6 +94,22 @@ interface OrderState {
   items: Array<{ dishName: string; quantity: number }>;
 }
 
+interface UsualState {
+  restaurantId: string;
+  restaurantName: string;
+  restaurantOpen: boolean;
+  orderCount: number;
+  totalAmount: number;
+  allSafe: boolean;
+  warnings: string[];
+  items: Array<{
+    dishId: string;
+    dishName: string;
+    quantity: number;
+    safeForUser: boolean;
+  }>;
+}
+
 const STARTERS = [
   "Order something spicy under ₹300 in 30 mins",
   "Get me a light meal",
@@ -161,6 +177,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
   const [cart, setCart] = useState<CartState | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [orders, setOrders] = useState<OrderState[]>([]);
+  const [usual, setUsual] = useState<UsualState | null>(null);
   const [timeScale, setTimeScale] = useState<number>(1);
   const [trackedOrderId, setTrackedOrderId] = useState<string | null>(null);
 
@@ -181,9 +198,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
       setCart(data.cart);
       setPreview(data.preview);
       setOrders(data.orders ?? []);
-      if (data.status === "placed" && data.order?.id) {
-        startTrackingOrder(data.order.id, data.order.status);
-      }
+      if (data.usual !== undefined) setUsual(data.usual as UsualState | null);
       if (typeof data.timeScale === "number") setTimeScale(data.timeScale);
     } catch {
       // ignore transient poll error
@@ -613,6 +628,23 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                   Genie orders through Twiggy&apos;s real <code>/mcp</code> tools and always asks for confirmation before placing an order.
                 </p>
                 <div className="starter-chips">
+                  {usual && (
+                    <button
+                      type="button"
+                      className="starter-chip"
+                      style={{
+                        borderColor: usual.allSafe ? "var(--accent)" : "var(--warn)",
+                        background: usual.allSafe ? "var(--accent-soft)" : "var(--warn-soft)",
+                        fontWeight: 600,
+                      }}
+                      onClick={() =>
+                        sendMessage(`Order my usual from ${usual.restaurantName}`)
+                      }
+                    >
+                      Your usual from {usual.restaurantName} (₹{usual.totalAmount})
+                      {!usual.allSafe ? " — check safety" : ""}
+                    </button>
+                  )}
                   {STARTERS.map((s) => (
                     <button
                       key={s}

@@ -29,6 +29,7 @@ import {
 } from "@/lib/llm";
 import {
   getSessionConstraints,
+  getYourUsual,
   listOrders,
   tightenSessionConstraints,
   viewCart,
@@ -196,8 +197,14 @@ export async function POST(request: Request) {
         }
 
         const effectiveConstraints = await getSessionConstraints(user);
-        const recentOrders = await listOrders(user, { limit: 3 });
+        const [recentOrders, usual] = await Promise.all([
+          listOrders(user, { limit: 3 }),
+          getYourUsual(user),
+        ]);
         const latestOrderId = recentOrders[0]?.id ?? null;
+        const usualSummary = usual
+          ? `${usual.items.map((i) => `${i.quantity}x ${i.dishName} (${i.dishId})`).join(", ")} from ${usual.restaurantName} (${usual.restaurantId}) — ₹${usual.totalAmount}, ordered ${usual.orderCount}x, allSafe=${usual.allSafe}`
+          : null;
 
         // 3. Build AI SDK tools from real `/mcp` endpoint (EXCLUDING place_order).
         const toolSet = await buildGenieToolsFromMcp(
@@ -217,6 +224,7 @@ export async function POST(request: Request) {
         const { model } = getLanguageModel();
         const system = buildGenieSystemPrompt(user, effectiveConstraints, {
           latestOrderId,
+          usualSummary,
         });
 
         // 4. Stream with retry + exponential backoff on 429 / rate limit errors.

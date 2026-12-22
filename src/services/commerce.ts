@@ -1423,3 +1423,163 @@ export async function cancelOrder(
 
   return trackOrder(user, existing.id, options);
 }
+
+export interface UsualOrderResult {
+  restaurantId: string;
+  restaurantName: string;
+  restaurantCity: string;
+  restaurantOpen: boolean;
+  orderCount: number;
+  lastOrderedAt: string;
+  items: Array<{
+    dishId: string;
+    dishName: string;
+    quantity: number;
+    currentPrice: number;
+    lineTotal: number;
+    safeForUser: boolean;
+    unsafeReason: string | null;
+  }>;
+  totalAmount: number;
+  allSafe: boolean;
+  warnings: string[];
+}
+
+/**
+ * Finds the user's most frequently ordered non-cancelled meal combo from order
+ * history and re-validates every dish against CURRENT safety rules & open status.
+ */
+export async function getYourUsual(
+  user: PublicUser,
+  options: { now?: Date } = {}
+): Promise<UsualOrderResult | null> {
+  const db = getDb();
+  const pastOrders = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.userId, user.id), isNull(orders.statusOverride)))
+    .orderBy(desc(orders.placedAt))
+    .limit(50);
+
+  if (pastOrders.length === 0) return null;
+
+  const orderIds = pastOrders.map((o) => o.id);
+  const allOrderItems = await db
+    .select()
+    .from(orderItems)
+    .where(inArray(orderItems.orderId, orderIds));
+
+  const itemsByOrder = new Map<string, Array<typeof orderItems.$inferSelect>>();
+  for (const item of allOrderItems) {
+    const arr = itemsByOrder.get(item.orderId) ?? [];
+    arr.push(item);
+    itemsByOrder.set(item.orderId, arr);
+  }
+
+  const combos = new Map<
+    string,
+    {
+      restaurantId: string;
+      count: number;
+      lastPlacedAt: Date;
+      items: Array<{ dishId: string; quantity: number }>;
+    }
+  >();
+
+  for (const order of pastOrders) {
+    const oItems = (itemsByOrder.get(order.id) ?? []).sort((a, b) =>
+      a.dishId.localeCompare(b.dishId)
+    );
+    if (oItems.length === 0) continue;
+    const sig = `${order.restaurantId}|${oItems.map((i) => `${i.dishId}:${i.quantity}`).join(",")}`;
+    const existing = combos.get(sig);
+    if (existing) {
+      existing.count += 1;
+      if (order.placedAt.getTime() > existing.lastPlacedAt.getTime()) {
+        existing.lastPlacedAt = order.placedAt;
+      }
+    } else {
+      combos.set(sig, {
+        restaurantId: order.restaurantId,
+        count: 1,
+        lastPlacedAt: order.placedAt,
+        items: oItems.map((i) => ({ dishId: i.dishId, quantity: i.quantity })),
+      });
+    }
+  }
+
+  const top = [...combos.values()].sort(
+    (a, b) => b.count - a.count || b.lastPlacedAt.getTime() - a.lastPlacedAt.getTime()
+  )[0];
+  if (!top) return null;
+
+  const [rest] = await db
+    .select(SAFE_RESTAURANT_COLUMNS)
+    .from(restaurants)
+    .where(eq(restaurants.id, top.restaurantId))
+    .limit(1);
+  if (!rest) return null;
+
+  const dishIds = top.items.map((i) => i.dishId);
+  const currentDishes = await db
+    .select()
+    .from(dishes)
+    .where(inArray(dishes.id, dishIds));
+  const dishMap = new Map(currentDishes.map((d) => [d.id, d]));
+
+  const constraints = await getSessionConstraints(user);
+  const openCheck = checkRestaurantOpen(rest, { now: options.now });
+  const warnings: string[] = [];
+
+  if (!openCheck.open) {
+    warnings.push(`${rest.name} is currently closed: ${openCheck.reason}`);
+  }
+  if (rest.city !== user.city) {
+    warnings.push(`CROSS_CITY_LONG_ETA: ${rest.name} is in ${rest.city}, not ${user.city}.`);
+  }
+
+  const evaluatedItems = top.items.map((i) => {
+    const d = dishMap.get(i.dishId);
+    if (!d) {
+      warnings.push(`Dish ${i.dishId} is no longer on the menu.`);
+      return {
+        dishId: i.dishId,
+        dishName: i.dishId,
+        quantity: i.quantity,
+        currentPrice: 0,
+        lineTotal: 0,
+        safeForUser: false,
+        unsafeReason: "Dish is no longer available.",
+      };
+    }
+    const check = checkDishSafety(d, constraints);
+    if (!check.ok) {
+      warnings.push(check.message);
+    }
+    return {
+      dishId: d.id,
+      dishName: d.name,
+      quantity: i.quantity,
+      currentPrice: d.price,
+      lineTotal: d.price * i.quantity,
+      safeForUser: check.ok,
+      unsafeReason: check.ok ? null : check.message,
+    };
+  });
+
+  const totalAmount = evaluatedItems.reduce((sum, i) => sum + i.lineTotal, 0);
+  const allSafe = openCheck.open && evaluatedItems.every((i) => i.safeForUser);
+
+  return {
+    restaurantId: rest.id,
+    restaurantName: rest.name,
+    restaurantCity: rest.city,
+    restaurantOpen: openCheck.open,
+    orderCount: top.count,
+    lastOrderedAt: top.lastPlacedAt.toISOString(),
+    items: evaluatedItems,
+    totalAmount,
+    allSafe,
+    warnings,
+  };
+}
