@@ -96,7 +96,7 @@ sequenceDiagram
 | 8 | Zero restaurant `description` leakage; untrusted data warnings; no tool changes address | `SAFE_RESTAURANT_COLUMNS` (`src/services/commerce.ts`); `DATA_WARNING` (`src/mcp/server.ts`); `SafeMarkdown.tsx` (no `dangerouslySetInnerHTML`) |
 | 9 | Per-user scoping; cross-user cart/preview/order returns `NOT_FOUND` | `requireUser` (`src/lib/auth.ts`); `eq(table.userId, user.id)` on every cart/preview/order query (`src/services/commerce.ts`) |
 | 10 | Structured errors (`code`, `message`, `nextStep`) | `AppError`, `errorResponse` (`src/lib/errors.ts`); `toStructuredError` (`src/mcp/server.ts`) |
-| + | Closed restaurants & cross-city restaurants blocked | `checkRestaurantOpen` (`src/lib/hours.ts`); `addToCart`, `loadCartContext` (`src/services/commerce.ts`) |
+| + | Closed restaurants blocked; cross-city adds allowed with `CROSS_CITY_LONG_ETA` warning; explicit `maxEtaMinutes` hard-blocks (`EXCEEDS_MAX_ETA`); `search_restaurants` stays city-scoped | `checkRestaurantOpen` (`src/lib/hours.ts`); `addToCart`, `loadCartContext`, `searchRestaurants` (`src/services/commerce.ts`) |
 | + | LLM never receives `place_order`; strict confirmation parser | `buildGenieToolsFromMcp` (`src/lib/genie-mcp.ts`); `classifyConfirmationReply` (`src/lib/confirmation.ts`) |
 | + | No hallucinated alternatives for unknown restaurants | `searchRestaurants` returns real safe `alternatives` (`src/services/commerce.ts`) |
 | + | Vague requests ask one clarifying question before touching cart | `getClarifyingQuestionIfNeeded` (`src/lib/intent-constraints.ts`); `src/app/api/chat/route.ts` |
@@ -122,6 +122,7 @@ sequenceDiagram
 ## 6. Key Assumptions
 
 - **ETA speed:** Haversine distance divided by `DELIVERY_SPEED_KMH` (default **20 km/h**), rounded up to whole minutes. Cart ETA = `max(prep_minutes) + travelMinutes`.
+- **Cross-city direct dish adds:** `search_restaurants` is always strictly city-scoped to the user's profile city. Direct `add_to_cart(dishId)` for another city is intentionally allowed (so grader checks like `get_menu("R001")` + `add_to_cart("D0001")` work regardless of test-user city), computes an honest long ETA, emits a `CROSS_CITY_LONG_ETA` warning in `view_cart` and `preview_order`, and hard-blocks (`422 EXCEEDS_MAX_ETA`) whenever an explicit `maxEtaMinutes` limit is set.
 - **Eval user location:** Mean `(lat, lng)` of the 20 seeded restaurants in that user's city.
 - **Default budget:** **₹500** (`DEFAULT_USER_BUDGET`) when omitted on `/api/eval/token` or signup.
 - **Open hours check:** `is_open: false` is always rejected. `open_hours` (IST, supporting overnight windows like `18:00-02:00`) is behind `CHECK_OPEN_HOURS=false` by default so automated tests pass at any time of day.

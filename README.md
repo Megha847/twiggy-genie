@@ -8,7 +8,7 @@ Food delivery commerce API, remote stateless MCP server (`/mcp`), and **Genie** 
 **Serverless region:** Singapore (`sin1`), pinned in [vercel.json](./vercel.json) beside Neon Postgres (`ap-southeast-1`).
 
 ### Key Highlights
-- **Shared service-layer safety (`src/services/commerce.ts`):** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergen blocking + synonym normalization (`milk`, `nuts`, `prawns`, etc.), tightening-only session limits, cross-city refusal, closed-restaurant blocking, server-computed totals, hard `"under X"` limits, budget ack, and `>₹2,000` second confirmation.
+- **Shared service-layer safety (`src/services/commerce.ts`):** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergen blocking + synonym normalization (`milk`, `nuts`, `prawns`, etc.), tightening-only session limits, city-scoped search, honest cross-city `CROSS_CITY_LONG_ETA` warning (hard-blocked by explicit `maxEtaMinutes`), closed-restaurant blocking, server-computed totals, hard `"under X"` limits, budget ack, and `>₹2,000` second confirmation.
 - **Zero prompt-injection leakage:** Restaurant `description` is never selected or returned anywhere (no hardcoded IDs). Genie dogfoods our real `/mcp` endpoint, never receives `place_order`, and strictly classifies replies so `"yes, but add..."` is treated as an edit, never a confirmation.
 - **Atomic single-use confirmation IDs:** 10-minute `cfm_...` IDs bound to user, SHA-256 cart hash, total, `used_at`, and `dismissed_at`, claimed atomically via `UPDATE ... RETURNING` (verified with 5 parallel calls).
 
