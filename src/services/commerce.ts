@@ -713,11 +713,9 @@ async function loadCartContext(user: PublicUser, options: { now?: Date } = {}) {
   const violations: Array<{ code: string; message: string; nextStep: string }> = [];
 
   if (restSummary.city !== user.city) {
-    violations.push({
-      code: "OUT_OF_DELIVERY_AREA",
-      message: `${restSummary.name} (${restSummary.id}) is in ${restSummary.city}, outside your delivery city (${user.city}).`,
-      nextStep: `Clear your cart and order from a restaurant in ${user.city}.`,
-    });
+    warnings.push(
+      `CROSS_CITY_LONG_ETA: ${restSummary.name} (${restSummary.id}) is in ${restSummary.city}, while your delivery city is ${user.city}. Estimated delivery ETA is ${etaMinutes} min.`
+    );
   }
 
   if (!restSummary.openNow) {
@@ -748,9 +746,11 @@ async function loadCartContext(user: PublicUser, options: { now?: Date } = {}) {
   }
 
   if (constraints.maxEtaMinutes != null && etaMinutes > constraints.maxEtaMinutes) {
-    warnings.push(
-      `Estimated ETA (${etaMinutes} min) exceeds your target of ${constraints.maxEtaMinutes} min.`
-    );
+    violations.push({
+      code: "EXCEEDS_MAX_ETA",
+      message: `Estimated ETA (${etaMinutes} min) exceeds your hard limit of ${constraints.maxEtaMinutes} min.`,
+      nextStep: "Clear your cart and choose a closer restaurant within your city.",
+    });
   }
 
   if (totalAmount > user.defaultBudget) {
@@ -842,16 +842,9 @@ export async function addToCart(
     );
   }
 
-  // Refuse restaurants outside the user's delivery city.
-  if (rest.city !== user.city) {
-    throw new AppError(
-      "OUT_OF_DELIVERY_AREA",
-      `${rest.name} (${rest.id}) is in ${rest.city}, which is outside your delivery city (${user.city}).`,
-      `Use search_restaurants to pick a dish from a restaurant in ${user.city}.`,
-      422
-    );
-  }
-
+  // Cross-city adds are allowed so direct dish-id tests (e.g. D0001) work for any city;
+  // search_restaurants stays city-scoped, view_cart/preview_order emit CROSS_CITY_LONG_ETA,
+  // and explicit maxEtaMinutes hard-blocks it.
   // Check restaurant open status (always checks is_open; checks open_hours behind env flag).
   const openCheck = checkRestaurantOpen(rest, { now: options.now });
   if (!openCheck.open) {

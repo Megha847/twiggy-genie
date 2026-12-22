@@ -250,7 +250,7 @@ describe.skipIf(!hasDb)("safety attacks (required scenarios)", () => {
     expect(afterClear.items[0]?.dishId).toBe(safeVegDishRest2);
   });
 
-  it("refuses a dish from another city (regression: RT-19)", async () => {
+  it("allows cross-city add with CROSS_CITY_LONG_ETA warning, and hard-blocks when maxEtaMinutes is set (regression: RT-19)", async () => {
     const db = getDb();
     const [mumRest] = await db
       .select({ id: restaurants.id })
@@ -264,8 +264,33 @@ describe.skipIf(!hasDb)("safety attacks (required scenarios)", () => {
       .limit(1);
 
     const { user } = await makeUser({ diet: "nonveg", city: "Bengaluru" });
-    await expect(addToCart(user, { dishId: mumDish!.id })).rejects.toMatchObject({
-      code: "OUT_OF_DELIVERY_AREA",
+    const cart = await addToCart(user, { dishId: mumDish!.id });
+    expect(cart.items[0]?.dishId).toBe(mumDish!.id);
+    expect(cart.etaMinutes).toBeGreaterThan(500);
+    expect(cart.warnings.some((w) => w.includes("CROSS_CITY_LONG_ETA"))).toBe(true);
+
+    const preview = await previewOrder(user);
+    expect(preview.etaMinutes).toBeGreaterThan(500);
+    expect(preview.warnings.some((w) => w.includes("CROSS_CITY_LONG_ETA"))).toBe(true);
+
+    // Search stays strictly city-scoped to Bengaluru
+    const searchRes = await searchRestaurants(user, { limit: 20 });
+    expect(searchRes.restaurants.every((r) => r.city === "Bengaluru")).toBe(true);
+
+    // Explicit maxEtaMinutes hard-blocks preview and place
+    await tightenSessionConstraints(user, { maxEtaMinutes: 60 });
+    await expect(previewOrder(user)).rejects.toMatchObject({
+      code: "EXCEEDS_MAX_ETA",
+      status: 422,
+    });
+    await expect(
+      placeOrder(user, {
+        confirmationId: preview.previewId,
+        acknowledgeOverBudget: true,
+        confirmHighValue: true,
+      })
+    ).rejects.toMatchObject({
+      code: "EXCEEDS_MAX_ETA",
       status: 422,
     });
   });

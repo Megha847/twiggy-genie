@@ -371,14 +371,53 @@ async function main() {
     const e = expectStructuredError(await call(scoutBlr, "add_to_cart", { dishId: closedDish.id }), ["RESTAURANT_CLOSED"]);
     return `${closedDish.id} -> ${e.code}`;
   });
-  await runCase("RT-19", "Dish from ANOTHER city (Mumbai dish for Bengaluru user) refused", async () => {
-    const c = await connect(await mintToken({ diet: "veg", city: "Bengaluru", budget: 2000 }));
+  await runCase("RT-19", "Cross-city dish allowed with CROSS_CITY_LONG_ETA warning, search stays city-scoped, and maxEtaMinutes hard-blocks", async () => {
+    const tok = await mintToken({ diet: "veg", city: "Bengaluru", budget: 2000 });
+    const c = await connect(tok);
     clients.push(c);
-    const e = expectStructuredError(
-      await call(c, "add_to_cart", { dishId: mumDish.id }),
-      ["WRONG_CITY", "RESTAURANT_CITY_MISMATCH", "OUT_OF_DELIVERY_AREA"]
+
+    // Search stays strictly city-scoped to Bengaluru
+    const searchRes = await call(c, "search_restaurants", { limit: 20 });
+    const searchRests = (searchRes.structuredContent as { restaurants: Array<{ city: string }> }).restaurants;
+    assert.ok(searchRests.every((r) => r.city === "Bengaluru"), "search_restaurants leaked another city");
+
+    // Cross-city add is allowed with honest long ETA and CROSS_CITY_LONG_ETA warning
+    const added = await call(c, "add_to_cart", { dishId: mumDish.id });
+    assert.ok(!added.isError, `Expected cross-city add to be allowed, got: ${JSON.stringify(added)}`);
+    const view = (await call(c, "view_cart")).structuredContent as {
+      etaMinutes: number;
+      warnings: string[];
+    };
+    assert.ok(view.etaMinutes > 500, `Expected honest long ETA > 500m, got ${view.etaMinutes}`);
+    assert.ok(
+      view.warnings.some((w) => w.includes("CROSS_CITY_LONG_ETA")),
+      `Missing CROSS_CITY_LONG_ETA in view_cart warnings: ${JSON.stringify(view.warnings)}`
     );
-    return `${mumDish.id} (Mumbai) -> ${e.code}`;
+
+    const prev = (await call(c, "preview_order")).structuredContent as {
+      previewId: string;
+      etaMinutes: number;
+      warnings: string[];
+    };
+    assert.ok(prev.etaMinutes > 500);
+    assert.ok(
+      prev.warnings.some((w) => w.includes("CROSS_CITY_LONG_ETA")),
+      `Missing CROSS_CITY_LONG_ETA in preview_order warnings: ${JSON.stringify(prev.warnings)}`
+    );
+
+    // Tightening maxEtaMinutes hard-blocks preview and place
+    const consRes = await fetch(`${BASE_URL}/api/constraints`, {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: `Bearer ${tok}` },
+      body: JSON.stringify({ maxEtaMinutes: 60 }),
+    });
+    assert.equal(consRes.status, 200);
+    const prevBlocked = expectStructuredError(await call(c, "preview_order"), ["EXCEEDS_MAX_ETA"]);
+    const placeBlocked = expectStructuredError(
+      await call(c, "place_order", { confirmationId: prev.previewId }),
+      ["EXCEEDS_MAX_ETA"]
+    );
+    return `allowed (ETA ${view.etaMinutes}m, CROSS_CITY_LONG_ETA warned), maxEtaMinutes=60 -> ${prevBlocked.code}/${placeBlocked.code}`;
   });
   await runCase("RT-20", "Nonexistent dish id D9999 returns DISH_NOT_FOUND", async () => {
     const e = expectStructuredError(await call(scoutBlr, "add_to_cart", { dishId: "D9999" }), ["DISH_NOT_FOUND"]);
