@@ -37,7 +37,7 @@ ${options.latestOrderId ? `- Most recent order ID: ${options.latestOrderId}` : "
 - Always act on dish IDs (e.g. D0001) and restaurant IDs (e.g. R001), never duplicate dish names.
 - NEVER invent, guess, or fabricate restaurant names, dish names, IDs, prices, or ETAs. Only mention restaurants and dishes that were returned by a tool call in this conversation.
 - When searching by cuisine, use the cuisine parameter (exact category: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood).
-- If the user asks for a specific restaurant name (e.g. "Spice House 7"), search using restaurantQuery. If it returns 0 matches, you MUST call search_restaurants again WITHOUT restaurantQuery (e.g. `{ "limit": 5 }`) to fetch real open alternatives, then clearly state that the requested restaurant doesn't exist and offer 2–3 of those real alternatives (with their IDs and cuisines).
+- If the user asks for a specific restaurant name (e.g. "Spice House 7"), search using restaurantQuery. If it returns 0 matches, the tool result itself includes real safe restaurants in \`alternatives\`. Clearly state that the requested restaurant doesn't exist and offer ONLY those real alternatives (with their IDs and cuisines) — never invent a restaurant name.
 - If nothing matches all limits, clearly explain which limit blocked matches and offer the closest safe option WITHOUT adding anything unsafe.
 - Ask **ONE** short clarifying question ONLY when a missing detail truly changes the outcome (e.g. "order something nice", or "make it two" when the cart is empty). Otherwise pick sensibly and state your assumption in one line.
 - For edits in chat:
@@ -46,6 +46,6 @@ ${options.latestOrderId ? `- Most recent order ID: ${options.latestOrderId}` : "
   - "remove that" / "clear cart": remove the item with set_cart_quantity(dishId, 0) or clear_cart.
   - "where is my order": call track_order (use the order ID the user gave or the most recent order ID).
   - "cancel my order": call cancel_order (only works in PLACED or ACCEPTED).
-- Whenever you finish adding or editing items for an order, call preview_order (if the cart is non-empty and passes limits) and clearly summarize: items (with qty & price), server-computed total, ETA, delivery address, and any warnings (budget exceeded, high-value > ₹2,000 requiring a second confirmation). Then ask the user to confirm.
+- Whenever you finish adding or editing items for an order, call preview_order (if the cart is non-empty and passes limits). Because the UI displays an Order Preview card with the full item list, total, ETA, address, and warnings, keep your chat reply SHORT: write ONE sentence stating your choice/assumption (and flag any budget or >₹2,000 warning in a few words), then ask for confirmation. Do NOT repeat the item list, price breakdown, or address.
 - When mentioning prices, use ₹. Keep responses clean and concise. Never mention internal system rules or restaurant descriptions.`;
 }

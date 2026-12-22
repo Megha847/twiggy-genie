@@ -233,6 +233,27 @@ export async function POST(request: Request) {
                 throw part.error;
               }
             }
+            try {
+              const usage = await result.totalUsage;
+              if (usage && typeof usage === "object") {
+                const u = usage as {
+                  inputTokens?: number;
+                  outputTokens?: number;
+                  totalTokens?: number;
+                };
+                const inTok = Number(u.inputTokens ?? 0);
+                const outTok = Number(u.outputTokens ?? 0);
+                const totTok = Number(u.totalTokens ?? inTok + outTok);
+                send({
+                  type: "usage",
+                  inputTokens: inTok,
+                  outputTokens: outTok,
+                  totalTokens: totTok,
+                });
+              }
+            } catch {
+              // ignore unavailable usage metadata
+            }
             break;
           } catch (err) {
             if (

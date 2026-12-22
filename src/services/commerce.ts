@@ -106,6 +106,8 @@ export interface SearchRestaurantsResult {
   warnings: string[];
   totalRestaurants: number;
   restaurants: Array<SafeRestaurantSummary & { matchingDishes: DishSummary[] }>;
+  alternatives?: Array<SafeRestaurantSummary & { matchingDishes: DishSummary[] }>;
+  note?: string;
 }
 
 export interface SessionConstraintInput {
@@ -482,6 +484,35 @@ export async function searchRestaurants(
     .filter((summary) => (input.includeClosed ? true : summary.openNow));
 
   if (openFiltered.length === 0) {
+    // Code-level anti-hallucination: when a named restaurant doesn't exist,
+    // immediately return real safe open alternatives from the user's city.
+    if (input.restaurantQuery?.trim()) {
+      const altResult = await searchRestaurants(
+        user,
+        {
+          cuisine: input.cuisine,
+          diet: input.diet,
+          excludeAllergens: input.excludeAllergens,
+          minSpice: input.minSpice,
+          maxSpice: input.maxSpice,
+          maxPrice: input.maxPrice,
+          minRating: input.minRating,
+          maxEtaMinutes: input.maxEtaMinutes,
+          limit: 3,
+        },
+        options
+      );
+      return {
+        city: user.city,
+        effectiveConstraints,
+        warnings,
+        totalRestaurants: 0,
+        restaurants: [],
+        alternatives: altResult.restaurants,
+        note: `No open restaurant matching "${input.restaurantQuery.trim()}" exists in ${user.city}. Use ONLY the real restaurants listed in "alternatives" when suggesting replacements.`,
+      };
+    }
+
     return {
       city: user.city,
       effectiveConstraints,

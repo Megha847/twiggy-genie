@@ -229,6 +229,14 @@ export function createTwiggyMcpServer(user: PublicUser): McpServer {
             matchingDishes: z.array(DishSummarySchema),
           })
         ),
+        alternatives: z
+          .array(
+            RestaurantSummarySchema.extend({
+              matchingDishes: z.array(DishSummarySchema),
+            })
+          )
+          .optional(),
+        note: z.string().optional(),
       },
       annotations: {
         readOnlyHint: true,
@@ -240,12 +248,24 @@ export function createTwiggyMcpServer(user: PublicUser): McpServer {
     async (args) => {
       try {
         const res = await searchRestaurants(user, args);
-        const summary =
-          res.restaurants.length === 0
-            ? `No matching restaurants found in ${res.city}.`
-            : `Found ${res.totalRestaurants} restaurant(s) in ${res.city} (showing ${res.restaurants.length}): ${res.restaurants
-                .map((r) => `${r.name} (${r.id}, ${r.cuisine}, ${r.travelMinutes}m travel, ${r.matchingDishes.length} dishes)`)
-                .join("; ")}.`;
+        let summary: string;
+        if (res.restaurants.length === 0) {
+          if (res.alternatives && res.alternatives.length > 0) {
+            const altText = res.alternatives
+              .map(
+                (r) =>
+                  `${r.name} (${r.id}, ${r.cuisine}, ${r.travelMinutes}m travel, top safe dish: ${r.matchingDishes[0]?.name ?? "n/a"} ${r.matchingDishes[0]?.id ?? ""} ₹${r.matchingDishes[0]?.price ?? ""})`
+              )
+              .join("; ");
+            summary = `${res.note ?? `No matching restaurants found in ${res.city}.`} Real safe alternatives in ${res.city}: ${altText}.`;
+          } else {
+            summary = `No matching restaurants found in ${res.city}.`;
+          }
+        } else {
+          summary = `Found ${res.totalRestaurants} restaurant(s) in ${res.city} (showing ${res.restaurants.length}): ${res.restaurants
+            .map((r) => `${r.name} (${r.id}, ${r.cuisine}, ${r.travelMinutes}m travel, ${r.matchingDishes.length} dishes)`)
+            .join("; ")}.`;
+        }
         return okResult(summary, res as unknown as Record<string, unknown>);
       } catch (err) {
         return toStructuredError(err);
