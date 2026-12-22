@@ -179,6 +179,14 @@ export async function createApiToken(
   return { token, expiresAt };
 }
 
+export async function revokeApiTokenByRawToken(rawToken: string): Promise<void> {
+  const db = getDb();
+  await db
+    .update(apiTokens)
+    .set({ revokedAt: new Date() })
+    .where(eq(apiTokens.tokenHash, hashToken(rawToken)));
+}
+
 export function extractBearerToken(request: Request): string | null {
   const header = request.headers.get("authorization");
   if (!header) return null;

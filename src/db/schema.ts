@@ -187,6 +187,10 @@ export const orderPreviews = pgTable(
       .default(false),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),
+    // Tracks the first confirmation click/yes on orders > ₹2,000 before final confirmHighValue call.
+    highValueAckedAt: timestamp("high_value_acked_at", { withTimezone: true }),
+    // Set when user clicks Cancel on a preview so an old preview can no longer be confirmed by "yes".
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("order_previews_user_idx").on(table.userId)]
