@@ -390,6 +390,34 @@ textarea {
   font-size: 0.94rem;
 }
 
+.md-root {
+  white-space: normal;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.md-p {
+  margin: 0;
+}
+
+.md-list {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0.05rem 0.28rem;
+}
+
 .msg-user .bubble {
   background: var(--accent);
   color: #fff;

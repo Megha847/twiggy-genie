@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import SafeMarkdown from "./SafeMarkdown";
 
 interface UserInfo {
   id: string;
@@ -514,7 +515,11 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                   <ToolTraceCard traces={m.traces} />
                 )}
                 <div className="bubble">
-                  {m.content || (m.statusNote ?? (sending ? "Thinking..." : ""))}
+                  {m.role === "assistant" && m.content ? (
+                    <SafeMarkdown text={m.content} />
+                  ) : (
+                    m.content || (m.statusNote ?? (sending ? "Thinking..." : ""))
+                  )}
                 </div>
               </div>
             ))}
