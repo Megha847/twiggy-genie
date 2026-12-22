@@ -1,0 +1,283 @@
+import { stepCountIs, streamText } from "ai";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { getDb, sessionConstraints } from "@/db";
+import { requireUser } from "@/lib/auth";
+import { classifyConfirmationReply } from "@/lib/confirmation";
+import { AppError, errorResponse } from "@/lib/errors";
+import {
+  dismissPreview,
+  executeUserConfirmation,
+  getLatestActivePreview,
+} from "@/lib/genie-confirm";
+import {
+  buildGenieToolsFromMcp,
+  connectGenieMcp,
+  resolveMcpBaseUrl,
+  type McpToolTraceEvent,
+} from "@/lib/genie-mcp";
+import { buildGenieSystemPrompt } from "@/lib/genie-prompt";
+import { extractConstraintsFromMessage } from "@/lib/intent-constraints";
+import {
+  friendlyLlmErrorMessage,
+  getLanguageModel,
+  isRateLimitOrQuotaError,
+  sleep,
+} from "@/lib/llm";
+import {
+  getSessionConstraints,
+  listOrders,
+  tightenSessionConstraints,
+  viewCart,
+} from "@/services/commerce";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const MAX_TOOL_STEPS = 8;
+
+const ChatMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().max(4000),
+});
+
+const ChatRequestSchema = z.object({
+  messages: z.array(ChatMessageSchema).min(1).max(60),
+  resetConstraints: z.boolean().optional(),
+});
+
+function formatStreamEvent(event: Record<string, unknown>): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(event) + "\n");
+}
+
+export async function POST(request: Request) {
+  let user;
+  try {
+    user = await requireUser(request);
+  } catch (err) {
+    return errorResponse(err);
+  }
+
+  let parsed;
+  try {
+    const body = await request.json();
+    parsed = ChatRequestSchema.parse(body);
+  } catch (err) {
+    return errorResponse(err);
+  }
+
+  if (parsed.resetConstraints) {
+    const db = getDb();
+    await db
+      .delete(sessionConstraints)
+      .where(eq(sessionConstraints.userId, user.id));
+  }
+
+  const lastMessage = parsed.messages[parsed.messages.length - 1];
+  if (!lastMessage || lastMessage.role !== "user") {
+    return errorResponse(
+      new AppError(
+        "INVALID_MESSAGE",
+        "Last message must be from the user.",
+        "Send a user message and retry.",
+        400
+      )
+    );
+  }
+
+  const userText = lastMessage.content.trim();
+  const baseUrl = resolveMcpBaseUrl(request);
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (payload: Record<string, unknown>) => {
+        try {
+          controller.enqueue(formatStreamEvent(payload));
+        } catch {
+          // client disconnected
+        }
+      };
+
+      const mcp = await connectGenieMcp(user, baseUrl).catch((err) => {
+        send({
+          type: "error",
+          message:
+            err instanceof Error
+              ? `Could not connect to MCP server: ${err.message}`
+              : "Could not connect to MCP server.",
+        });
+        return null;
+      });
+
+      if (!mcp) {
+        send({ type: "done" });
+        controller.close();
+        return;
+      }
+
+      try {
+        // 1. Check if the user is replying to an active order preview.
+        const activePreview = await getLatestActivePreview(user);
+        const replyKind = activePreview
+          ? classifyConfirmationReply(userText)
+          : "edit_or_other";
+
+        if (activePreview && replyKind === "confirm") {
+          const outcome = await executeUserConfirmation(user, mcp, {
+            previewId: activePreview.previewId,
+          });
+          if ("trace" in outcome && outcome.trace) {
+            send({ type: "tool", trace: outcome.trace });
+          }
+          send({ type: "text-delta", text: outcome.message });
+          const [cart, preview, orders] = await Promise.all([
+            viewCart(user),
+            getLatestActivePreview(user),
+            listOrders(user, { limit: 10 }),
+          ]);
+          send({ type: "state", cart, preview, orders });
+          send({ type: "done" });
+          return;
+        }
+
+        if (activePreview && replyKind === "cancel") {
+          await dismissPreview(user, activePreview.previewId);
+          send({
+            type: "text-delta",
+            text: "Okay, I cancelled that order preview. Your items are still in your cart — tell me if you'd like to change or remove anything.",
+          });
+          const [cart, orders] = await Promise.all([
+            viewCart(user),
+            listOrders(user, { limit: 10 }),
+          ]);
+          send({ type: "state", cart, preview: null, orders });
+          send({ type: "done" });
+          return;
+        }
+
+        // 2. Persist any tightening constraints stated in the user's message BEFORE calling LLM.
+        const extracted = extractConstraintsFromMessage(userText);
+        const hasConstraints =
+          extracted.diet !== undefined ||
+          extracted.excludeAllergens.length > 0 ||
+          extracted.maxTotal !== undefined ||
+          extracted.maxEtaMinutes !== undefined ||
+          extracted.maxSpice !== undefined;
+
+        if (hasConstraints) {
+          try {
+            await tightenSessionConstraints(user, extracted);
+          } catch (err) {
+            if (err instanceof AppError && err.code === "CANNOT_LOOSEN_CONSTRAINT") {
+              send({ type: "text-delta", text: `${err.message} ${err.nextStep}\n\n` });
+            }
+          }
+        }
+
+        const effectiveConstraints = await getSessionConstraints(user);
+        const recentOrders = await listOrders(user, { limit: 3 });
+        const latestOrderId = recentOrders[0]?.id ?? null;
+
+        // 3. Build AI SDK tools from real `/mcp` endpoint (EXCLUDING place_order).
+        const toolSet = await buildGenieToolsFromMcp(
+          mcp,
+          user,
+          (trace: McpToolTraceEvent) => {
+            send({ type: "tool", trace });
+          },
+          () => {
+            // preview created; refreshed in final state event
+          },
+          () => {
+            // order cancelled; refreshed in final state event
+          }
+        );
+
+        const { model } = getLanguageModel();
+        const system = buildGenieSystemPrompt(user, effectiveConstraints, {
+          latestOrderId,
+        });
+
+        // 4. Stream with retry + exponential backoff on 429 / rate limit errors.
+        const maxAttempts = 3;
+        let streamedAnyText = false;
+
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          try {
+            const result = streamText({
+              model,
+              system,
+              messages: parsed.messages.map((m) => ({
+                role: m.role,
+                content: m.content,
+              })),
+              tools: toolSet,
+              stopWhen: stepCountIs(MAX_TOOL_STEPS),
+              temperature: 0.2,
+            });
+
+            for await (const part of result.fullStream) {
+              if (part.type === "text-delta") {
+                const delta =
+                  "text" in part && typeof part.text === "string"
+                    ? part.text
+                    : "textDelta" in part && typeof part.textDelta === "string"
+                      ? part.textDelta
+                      : "";
+                if (delta) {
+                  streamedAnyText = true;
+                  send({ type: "text-delta", text: delta });
+                }
+              } else if (part.type === "error") {
+                throw part.error;
+              }
+            }
+            break;
+          } catch (err) {
+            if (
+              isRateLimitOrQuotaError(err) &&
+              attempt < maxAttempts &&
+              !streamedAnyText
+            ) {
+              const delayMs = 700 * 2 ** (attempt - 1);
+              send({
+                type: "status",
+                text: `Rate limited — retrying in ${(delayMs / 1000).toFixed(1)}s...`,
+              });
+              await sleep(delayMs);
+              continue;
+            }
+            throw err;
+          }
+        }
+
+        // 5. Refresh live cart, active preview, and orders after the turn finishes.
+        const [cart, preview, orders] = await Promise.all([
+          viewCart(user),
+          getLatestActivePreview(user),
+          listOrders(user, { limit: 10 }),
+        ]);
+        send({ type: "state", cart, preview, orders });
+      } catch (err) {
+        send({
+          type: "error",
+          message: friendlyLlmErrorMessage(err),
+        });
+      } finally {
+        await mcp.close();
+        send({ type: "done" });
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}
