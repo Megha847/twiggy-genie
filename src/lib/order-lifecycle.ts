@@ -19,17 +19,28 @@ export interface OrderTimestamps {
   cancelledAt: Date | null;
 }
 
+export function getTimeScale(): number {
+  const raw = Number(process.env.TIME_SCALE);
+  return Number.isFinite(raw) && raw > 0 ? raw : 1;
+}
+
 /**
  * Generates stage timestamps from placedAt and etaMinutes so status derives
  * purely from Postgres timestamps (serverless-friendly, no background timers).
+ * TIME_SCALE speeds up transitions for demos and tests (e.g. 60 = 1 min per sec).
  */
-export function buildOrderTimestamps(placedAt: Date, etaMinutes: number) {
+export function buildOrderTimestamps(
+  placedAt: Date,
+  etaMinutes: number,
+  timeScale = getTimeScale()
+) {
+  const scale = Number.isFinite(timeScale) && timeScale > 0 ? timeScale : 1;
   const safeEta = Math.max(10, Math.round(etaMinutes));
-  const acceptedMs = 60 * 1000; // +1 min
-  const preparingMs = 3 * 60 * 1000; // +3 min
+  const acceptedMs = (60 * 1000) / scale; // +1 min / scale
+  const preparingMs = (3 * 60 * 1000) / scale; // +3 min / scale
   const outForDeliveryMin = Math.max(5, Math.round(safeEta * 0.5));
-  const outForDeliveryMs = outForDeliveryMin * 60 * 1000;
-  const deliveredMs = safeEta * 60 * 1000;
+  const outForDeliveryMs = (outForDeliveryMin * 60 * 1000) / scale;
+  const deliveredMs = (safeEta * 60 * 1000) / scale;
 
   return {
     placedAt,
