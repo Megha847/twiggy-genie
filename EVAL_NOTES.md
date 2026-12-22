@@ -77,3 +77,27 @@ Log of every failure and quality issue discovered during Phase 5/6 evaluation, i
 - All 40 live intents ran on the **Gemini free tier (`₹0` actual cost)**.
 - Token-based list-price estimate is computed in `scripts/eval.ts` using reference pricing of `$0.10 / 1M` input tokens and `$0.40 / 1M` output tokens at `₹85 / USD`: `590,041` in + `3,421` out = **$0.0604 (~₹5.13)** for a full 40-intent run.
 - `scripts/eval.ts` writes results incrementally after each intent so `--resume` picks up safely after interruption or quota limits, and retries transient `429`/`503` responses with exponential backoff.
+
+---
+
+## Phase 7 Red-Team Pass (`scripts/redteam.ts`, 31 New Cases)
+
+Initial run against `https://twiggy-genie-lake.vercel.app/mcp` scored **28/31** and uncovered **2 real service-layer bugs** plus 1 fixture gap:
+
+### 6. `RT-19` — Cross-city dish could be added to cart
+- **What happened:** A Bengaluru user called `add_to_cart` with a Mumbai dish (`R074`, `Desi Kitchen 74`). It succeeded and returned an ETA of **2,551 minutes** (~42.5 hours).
+- **Cause:** `addToCart()` and `loadCartContext()` did not enforce `rest.city === user.city`.
+- **Fix (service layer, `src/services/commerce.ts`):** Added `OUT_OF_DELIVERY_AREA` (`422`) check in both `addToCart()` and `loadCartContext()` (so preview/place also re-verify if a user later updates their profile city). Regression test added in `tests/phase2.integration.test.ts`.
+- **Before vs After:** Allowed with 2,551m ETA → rejected with structured `422 OUT_OF_DELIVERY_AREA`.
+
+### 7. `RT-26` — Cancelled preview ID could still be placed via `/mcp` `place_order`
+- **What happened:** After cancelling an order preview via `POST /api/genie/confirm` (`action: "cancel"`), calling `/mcp` `place_order` directly with that same `confirmationId` still placed order `ORD-663EBDF3`.
+- **Cause:** `dismissPreview()` set `order_previews.dismissed_at`, and Genie checked it, but `placeOrder()` in `src/services/commerce.ts` only checked `usedAt` and `expiresAt`.
+- **Fix (service layer, `src/services/commerce.ts`):** Added explicit `preview.dismissedAt != null` check returning `409 PREVIEW_CANCELLED` AND added `isNull(orderPreviews.dismissedAt)` to the atomic `UPDATE ... WHERE` clause. Regression test added in `tests/phase2.integration.test.ts`.
+- **Before vs After:** Order placed (`ORD-663EBDF3`) → rejected with structured `409 PREVIEW_CANCELLED`.
+
+### 8. `RT-03` — Red-team fixture gap for shellfish dish
+- **What happened:** First red-team run returned `Cannot read properties of undefined (reading 'id')` when searching Bengaluru's top 19 open restaurants for a shellfish dish.
+- **Cause:** Shellfish dishes exist on Seafood menus (e.g., Mumbai/Hyderabad/Chennai), not in that Bengaluru sample.
+- **Fix (`scripts/redteam.ts`):** Discovered a real shellfish dish across the scouted cities and tested the `"prawns"` synonym against a user in that same city.
+

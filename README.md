@@ -1,10 +1,16 @@
 # Twiggy Genie
 
-Food delivery commerce API, remote stateless MCP server (`/mcp`), and (coming in Phase 5) web chat ordering agent built with Next.js, TypeScript, Postgres (Neon), Drizzle ORM, Zod, Vitest, and the official MCP TypeScript SDK.
+Food delivery commerce API, remote stateless MCP server (`/mcp`), and **Genie** web chat ordering agent built with Next.js, TypeScript, Postgres (Neon), Drizzle ORM, Vercel AI SDK (Gemini or Groq), Zod, Vitest, and the official MCP TypeScript SDK.
 
-**Live deployment:** https://twiggy-genie-lake.vercel.app  
+**Live app:** https://twiggy-genie-lake.vercel.app  
 **Remote MCP endpoint:** `https://twiggy-genie-lake.vercel.app/mcp` (Streamable HTTP, stateless, Bearer auth)  
-**Serverless region:** Singapore (`sin1`), pinned in [vercel.json](./vercel.json) to sit beside Neon Postgres (`ap-southeast-1`).
+**Architecture & threat model:** [ARCHITECTURE.md](./ARCHITECTURE.md) · **Eval & red-team log:** [EVAL_NOTES.md](./EVAL_NOTES.md)  
+**Serverless region:** Singapore (`sin1`), pinned in [vercel.json](./vercel.json) beside Neon Postgres (`ap-southeast-1`).
+
+### Key Highlights
+- **Shared service-layer safety (`src/services/commerce.ts`):** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergen blocking + synonym normalization (`milk`, `nuts`, `prawns`, etc.), tightening-only session limits, cross-city refusal, closed-restaurant blocking, server-computed totals, hard `"under X"` limits, budget ack, and `>₹2,000` second confirmation.
+- **Zero prompt-injection leakage:** Restaurant `description` is never selected or returned anywhere (no hardcoded IDs). Genie dogfoods our real `/mcp` endpoint, never receives `place_order`, and strictly classifies replies so `"yes, but add..."` is treated as an edit, never a confirmation.
+- **Atomic single-use confirmation IDs:** 10-minute `cfm_...` IDs bound to user, SHA-256 cart hash, total, `used_at`, and `dismissed_at`, claimed atomically via `UPDATE ... RETURNING` (verified with 5 parallel calls).
 
 ---
 
@@ -117,21 +123,35 @@ npm run db:seed
 npm run dev
 ```
 
-Run tests and checks:
+Run tests, evals, and red-team checks:
 
 ```powershell
-npm test               # Vitest unit + DB + MCP integration suite
+npm test               # Full Vitest suite (integration tests skip cleanly without DATABASE_URL)
 npm run typecheck      # tsc --noEmit
 npm run build          # Next.js production build
 npm run mcp:e2e        # Grader-style MCP E2E script (defaults to http://localhost:3000)
+npm run redteam        # 31-case adversarial MCP red-team suite
+npm run eval           # 40-intent DB-scored eval suite (writes eval-results/latest.json + README table)
 ```
 
-Run the E2E script against the live Vercel deployment:
+Run checks against the live Vercel deployment:
 
 ```powershell
 $env:BASE_URL = "https://twiggy-genie-lake.vercel.app"
 npm run mcp:e2e
+npm run redteam
+
+# Direct flags (use npx tsx on npm 11/Windows so -- flags aren't swallowed):
+npx tsx scripts/eval.ts --base-url https://twiggy-genie-lake.vercel.app --delay 800 --concurrency 1
+# Or run a subset / resume using --ids, --limit, --resume (or EVAL_BASE_URL, EVAL_IDS, EVAL_LIMIT, EVAL_RESUME)
 ```
+
+## What I'd Do Next
+- Live order tracking over SSE (pushing status updates without manual refresh).
+- "Order your usual" shortcut built from past delivered orders.
+- Hinglish understanding and browser voice input/output.
+- Group ordering via shared cart link with per-person allergen & diet checks.
+- Persistent chat history stored in Postgres alongside carts and orders.
 
 ---
 
