@@ -712,6 +712,14 @@ async function loadCartContext(user: PublicUser, options: { now?: Date } = {}) {
   const warnings: string[] = [];
   const violations: Array<{ code: string; message: string; nextStep: string }> = [];
 
+  if (restSummary.city !== user.city) {
+    violations.push({
+      code: "OUT_OF_DELIVERY_AREA",
+      message: `${restSummary.name} (${restSummary.id}) is in ${restSummary.city}, outside your delivery city (${user.city}).`,
+      nextStep: `Clear your cart and order from a restaurant in ${user.city}.`,
+    });
+  }
+
   if (!restSummary.openNow) {
     violations.push({
       code: "RESTAURANT_CLOSED",
@@ -831,6 +839,16 @@ export async function addToCart(
       `Restaurant "${dish.restaurantId}" was not found.`,
       "Search for another restaurant.",
       404
+    );
+  }
+
+  // Refuse restaurants outside the user's delivery city.
+  if (rest.city !== user.city) {
+    throw new AppError(
+      "OUT_OF_DELIVERY_AREA",
+      `${rest.name} (${rest.id}) is in ${rest.city}, which is outside your delivery city (${user.city}).`,
+      `Use search_restaurants to pick a dish from a restaurant in ${user.city}.`,
+      422
     );
   }
 
@@ -1131,6 +1149,15 @@ export async function placeOrder(
     );
   }
 
+  if (preview.dismissedAt != null) {
+    throw new AppError(
+      "PREVIEW_CANCELLED",
+      "This confirmationId was cancelled and can no longer be used.",
+      "Call preview_order to generate a fresh confirmationId.",
+      409
+    );
+  }
+
   if (preview.expiresAt.getTime() <= now.getTime()) {
     throw new AppError(
       "PREVIEW_EXPIRED",
@@ -1199,6 +1226,7 @@ export async function placeOrder(
         eq(orderPreviews.id, confirmationId),
         eq(orderPreviews.userId, user.id),
         isNull(orderPreviews.usedAt),
+        isNull(orderPreviews.dismissedAt),
         gt(orderPreviews.expiresAt, now),
         eq(orderPreviews.cartHash, currentHash)
       )
