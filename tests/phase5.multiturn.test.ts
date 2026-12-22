@@ -20,6 +20,7 @@ import {
   viewCart,
 } from "@/services/commerce";
 
+const hasDb = Boolean(process.env.DATABASE_URL);
 const createdUserIds: string[] = [];
 let safeVegDishId = "";
 let peanutDishId = "";
@@ -59,6 +60,7 @@ async function makeUser(profile: {
 }
 
 beforeAll(async () => {
+  if (!hasDb) return;
   const db = getDb();
   const openBlr = await db
     .select({ id: restaurants.id })
@@ -84,7 +86,7 @@ afterAll(async () => {
   }
 });
 
-describe("Genie multi-turn scripted flows over real /mcp", () => {
+describe.skipIf(!hasDb)("Genie multi-turn scripted flows over real /mcp", () => {
   it("never gives place_order to the LLM toolset and routes edits cleanly before confirming", async () => {
     const { user, token } = await makeUser({ diet: "veg", budget: 2000 });
     const mcp = await connectGenieMcp(user, "http://localhost:3000", {

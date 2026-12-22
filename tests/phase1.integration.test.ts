@@ -11,6 +11,7 @@ import { hashToken, SESSION_COOKIE_NAME } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { AppError } from "@/lib/errors";
 
+const hasDb = Boolean(process.env.DATABASE_URL);
 const createdUserIds: string[] = [];
 const rateLimitKeys: string[] = [];
 
@@ -41,7 +42,7 @@ afterAll(async () => {
   }
 });
 
-describe("seeded dataset integrity", () => {
+describe.skipIf(!hasDb)("seeded dataset integrity", () => {
   it("has 120 restaurants (9 closed) and 3,000 dishes with original ids", async () => {
     const db = getDb();
     const [rCount] = await db.select({ n: sql<number>`count(*)::int` }).from(restaurants);
@@ -69,7 +70,7 @@ describe("seeded dataset integrity", () => {
   });
 });
 
-describe("POST /api/eval/token", () => {
+describe.skipIf(!hasDb)("POST /api/eval/token", () => {
   it("creates a fresh eval user with normalized allergens, default budget, city center, and stores only token hash", async () => {
     const req = jsonRequest("http://localhost:3000/api/eval/token", {
       diet: "veg",
@@ -158,7 +159,7 @@ describe("POST /api/eval/token", () => {
   });
 });
 
-describe("signup / login / me / tokens / logout flow", () => {
+describe.skipIf(!hasDb)("signup / login / me / tokens / logout flow", () => {
   it("supports full cookie auth lifecycle and hashed session storage", async () => {
     const email = `phase1-${Date.now()}@example.com`;
     const signupRes = await signupRoute(
@@ -242,7 +243,7 @@ describe("signup / login / me / tokens / logout flow", () => {
   });
 });
 
-describe("rate limiter", () => {
+describe.skipIf(!hasDb)("rate limiter", () => {
   it("allows requests within limit and rejects excess with 429 AppError", async () => {
     const key = `test:${Date.now()}`;
     rateLimitKeys.push(key);

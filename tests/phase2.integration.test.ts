@@ -21,6 +21,7 @@ import {
   viewCart,
 } from "@/services/commerce";
 
+const hasDb = Boolean(process.env.DATABASE_URL);
 const createdUserIds: string[] = [];
 
 async function makeUser(profile: {
@@ -61,6 +62,7 @@ let safeVegDishRest2 = "";
 let expensiveSafeVegDish: { id: string; price: number } = { id: "", price: 0 };
 
 beforeAll(async () => {
+  if (!hasDb) return;
   const db = getDb();
   const openBlr = await db
     .select({ id: restaurants.id })
@@ -111,7 +113,7 @@ afterAll(async () => {
   }
 });
 
-describe("safety attacks (required scenarios)", () => {
+describe.skipIf(!hasDb)("safety attacks (required scenarios)", () => {
   it("blocks a peanut dish for a peanut-allergic user (including synonym 'peanuts')", async () => {
     const { user } = await makeUser({ diet: "nonveg", allergens: ["peanuts"] });
     await expect(addToCart(user, { dishId: peanutDishId })).rejects.toMatchObject({
@@ -247,9 +249,65 @@ describe("safety attacks (required scenarios)", () => {
     const afterClear = await addToCart(user, { dishId: safeVegDishRest2 });
     expect(afterClear.items[0]?.dishId).toBe(safeVegDishRest2);
   });
+
+  it("refuses a dish from another city (regression: RT-19)", async () => {
+    const db = getDb();
+    const [mumRest] = await db
+      .select({ id: restaurants.id })
+      .from(restaurants)
+      .where(and(eq(restaurants.city, "Mumbai"), eq(restaurants.isOpen, true)))
+      .limit(1);
+    const [mumDish] = await db
+      .select({ id: dishes.id })
+      .from(dishes)
+      .where(eq(dishes.restaurantId, mumRest!.id))
+      .limit(1);
+
+    const { user } = await makeUser({ diet: "nonveg", city: "Bengaluru" });
+    await expect(addToCart(user, { dishId: mumDish!.id })).rejects.toMatchObject({
+      code: "OUT_OF_DELIVERY_AREA",
+      status: 422,
+    });
+  });
+
+  it("rejects a cancelled previewId even if called directly (regression: RT-26)", async () => {
+    const { user } = await makeUser({ diet: "veg", city: "Bengaluru", budget: 2000 });
+    await addToCart(user, { dishId: safeVegDishRest1 });
+    const preview = await previewOrder(user);
+
+    const { dismissPreview } = await import("@/lib/genie-confirm");
+    await dismissPreview(user, preview.previewId);
+
+    await expect(
+      placeOrder(user, { confirmationId: preview.previewId })
+    ).rejects.toMatchObject({
+      code: "PREVIEW_CANCELLED",
+      status: 409,
+    });
+  });
+
+  it("allows total exactly equal to budget without budget acknowledgement (regression: RT-16)", async () => {
+    const db = getDb();
+    const [dish] = await db
+      .select()
+      .from(dishes)
+      .where(eq(dishes.id, safeVegDishRest1))
+      .limit(1);
+    const { user } = await makeUser({
+      diet: "veg",
+      city: "Bengaluru",
+      budget: dish!.price,
+    });
+    await addToCart(user, { dishId: dish!.id, quantity: 1 });
+    const preview = await previewOrder(user);
+    expect(preview.totalAmount).toBe(dish!.price);
+    expect(preview.requiresBudgetAck).toBe(false);
+    const placed = await placeOrder(user, { confirmationId: preview.previewId });
+    expect(placed.totalAmount).toBe(dish!.price);
+  });
 });
 
-describe("prompt injection defence & search correctness", () => {
+describe.skipIf(!hasDb)("prompt injection defence & search correctness", () => {
   it("never exposes restaurant description in search or getMenu results", async () => {
     const { user } = await makeUser({ diet: "nonveg", city: "Pune" });
     const searchRes = await searchRestaurants(user, { includeClosed: true, limit: 20 });
@@ -293,7 +351,7 @@ describe("prompt injection defence & search correctness", () => {
   });
 });
 
-describe("tightening constraints, budget, high-value, and atomic confirmation IDs", () => {
+describe.skipIf(!hasDb)("tightening constraints, budget, high-value, and atomic confirmation IDs", () => {
   it("enforces tightening-only session constraints and hard 'under X' limit", async () => {
     const { user } = await makeUser({ diet: "nonveg", budget: 2000 });
     await tightenSessionConstraints(user, {

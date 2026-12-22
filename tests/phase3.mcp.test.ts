@@ -7,6 +7,7 @@ import { DELETE as mcpDelete, GET as mcpGet, POST as mcpPost } from "@/app/mcp/r
 import { getDb, orders, users } from "@/db";
 import { getUserByBearerToken } from "@/lib/auth";
 
+const hasDb = Boolean(process.env.DATABASE_URL);
 const createdUserIds: string[] = [];
 
 async function mintToken(profile: {
@@ -65,7 +66,7 @@ afterAll(async () => {
   }
 });
 
-describe("MCP endpoint auth & HTTP methods", () => {
+describe.skipIf(!hasDb)("MCP endpoint auth & HTTP methods", () => {
   it("returns 401 with WWW-Authenticate for missing or invalid bearer token", async () => {
     const noToken = await mcpPost(
       new Request("http://localhost:3000/mcp", {
@@ -110,7 +111,7 @@ describe("MCP endpoint auth & HTTP methods", () => {
   });
 });
 
-describe("MCP tools over official SDK client", () => {
+describe.skipIf(!hasDb)("MCP tools over official SDK client", () => {
   it("exposes exact 8 tools with schemas, annotations, and supports full order lifecycle", async () => {
     const token = await mintToken({ diet: "veg", budget: 2000 });
     const { client, transport } = makeInProcessClient(token);

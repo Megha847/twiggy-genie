@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "mcp:e2e": "tsx scripts/mcp-e2e.ts",
-    "eval": "tsx scripts/eval.ts"
+    "eval": "tsx scripts/eval.ts",
+    "redteam": "tsx scripts/redteam.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",
