@@ -3,9 +3,11 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -105,3 +107,137 @@ export const rateLimits = pgTable("rate_limits", {
   count: integer("count").notNull(),
   windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
 });
+
+// Tightening-only session constraints (Safety rule #4).
+export const sessionConstraints = pgTable("session_constraints", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  sessionDiet: text("session_diet"),
+  excludedAllergens: text("excluded_allergens").array().notNull().default([]),
+  maxTotal: integer("max_total"),
+  maxEtaMinutes: integer("max_eta_minutes"),
+  maxSpice: integer("max_spice"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// Single-restaurant cart scoped to a user.
+export const carts = pgTable("carts", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  restaurantId: text("restaurant_id")
+    .notNull()
+    .references(() => restaurants.id, { onDelete: "cascade" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const cartItems = pgTable(
+  "cart_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id, { onDelete: "cascade" }),
+    quantity: integer("quantity").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("cart_items_user_idx").on(table.userId),
+    uniqueIndex("cart_items_user_dish_uidx").on(table.userId, table.dishId),
+  ]
+);
+
+export interface OrderItemSnapshot {
+  dishId: string;
+  dishName: string;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+  vegType: string;
+  jainFriendly: boolean;
+  spiceLevel: number;
+  allergens: string[];
+  prepMinutes: number;
+}
+
+// Confirmation tokens created by preview_order and atomically consumed by place_order (Safety rule #7).
+export const orderPreviews = pgTable(
+  "order_previews",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "cascade" }),
+    cartHash: text("cart_hash").notNull(),
+    itemsSnapshot: jsonb("items_snapshot").$type<OrderItemSnapshot[]>().notNull(),
+    totalAmount: integer("total_amount").notNull(),
+    etaMinutes: integer("eta_minutes").notNull(),
+    deliveryAddress: text("delivery_address").notNull(),
+    warnings: text("warnings").array().notNull().default([]),
+    requiresBudgetAck: boolean("requires_budget_ack").notNull().default(false),
+    requiresHighValueConfirmation: boolean("requires_high_value_confirmation")
+      .notNull()
+      .default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("order_previews_user_idx").on(table.userId)]
+);
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurants.id, { onDelete: "restrict" }),
+    restaurantName: text("restaurant_name").notNull(),
+    previewId: text("preview_id")
+      .notNull()
+      .unique()
+      .references(() => orderPreviews.id, { onDelete: "restrict" }),
+    // Null means status is derived from timestamps below; "CANCELLED" overrides it.
+    statusOverride: text("status_override"),
+    totalAmount: integer("total_amount").notNull(),
+    etaMinutes: integer("eta_minutes").notNull(),
+    deliveryAddress: text("delivery_address").notNull(),
+    placedAt: timestamp("placed_at", { withTimezone: true }).defaultNow().notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull(),
+    preparingAt: timestamp("preparing_at", { withTimezone: true }).notNull(),
+    outForDeliveryAt: timestamp("out_for_delivery_at", { withTimezone: true }).notNull(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }).notNull(),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (table) => [index("orders_user_idx").on(table.userId)]
+);
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    dishId: text("dish_id")
+      .notNull()
+      .references(() => dishes.id, { onDelete: "restrict" }),
+    dishName: text("dish_name").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    quantity: integer("quantity").notNull(),
+    vegType: text("veg_type").notNull(),
+    jainFriendly: boolean("jain_friendly").notNull(),
+    allergens: text("allergens").array().notNull().default([]),
+  },
+  (table) => [index("order_items_order_idx").on(table.orderId)]
+);
