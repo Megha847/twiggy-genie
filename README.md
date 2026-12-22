@@ -1,1 +1,134 @@
-# twiggy-genie
+# Twiggy Genie
+
+Food delivery commerce API, remote stateless MCP server (`/mcp`), and (coming in Phase 5) web chat ordering agent built with Next.js, TypeScript, Postgres (Neon), Drizzle ORM, Zod, Vitest, and the official MCP TypeScript SDK.
+
+**Live deployment:** https://twiggy-genie-lake.vercel.app  
+**Remote MCP endpoint:** `https://twiggy-genie-lake.vercel.app/mcp` (Streamable HTTP, stateless, Bearer auth)  
+**Serverless region:** Singapore (`sin1`), pinned in [vercel.json](./vercel.json) to sit beside Neon Postgres (`ap-southeast-1`).
+
+---
+
+## How to confirm the Vercel region
+
+Send an unauthenticated request to `/mcp` and inspect the `x-vercel-id` response header:
+
+```powershell
+curl.exe -i https://twiggy-genie-lake.vercel.app/mcp
+```
+
+Look for `sin1` as the second segment (function execution region):
+
+```text
+x-vercel-id: bom1::sin1::...
+```
+
+(`bom1` is the edge PoP nearest you; `sin1` is the Singapore serverless function region.)
+
+---
+
+## How to get a test token
+
+`POST /api/eval/token` creates a fresh eval user with the requested profile (city defaults to the centre of that city's restaurants; missing `budget` defaults to `500`) and returns a Bearer token (only its SHA-256 hash is stored in Postgres).
+
+### `curl` (macOS / Linux / Git Bash / WSL)
+
+```bash
+curl -sS -X POST https://twiggy-genie-lake.vercel.app/api/eval/token \
+  -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+### PowerShell (Windows)
+
+```powershell
+$resp = Invoke-RestMethod `
+  -Method POST `
+  -Uri "https://twiggy-genie-lake.vercel.app/api/eval/token" `
+  -ContentType "application/json" `
+  -Body '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$TOKEN = $resp.token
+$TOKEN
+```
+
+Supported values:
+- `diet`: `veg` | `jain` | `eggetarian` | `nonveg`
+- `allergens`: `dairy`, `gluten`, `soy`, `peanut`, `tree_nut`, `egg`, `shellfish` (common synonyms like `milk`, `nuts`, `prawns` are normalized; unknown values return `400 INVALID_ALLERGEN`)
+- `city`: `Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`
+- `budget` *(optional)*: positive integer in rupees (defaults to `500`)
+
+---
+
+## MCP Client Configuration
+
+### MCP Inspector
+
+```powershell
+npx @modelcontextprotocol/inspector
+```
+
+1. Transport Type: **Streamable HTTP**
+2. URL: `https://twiggy-genie-lake.vercel.app/mcp`
+3. Headers: `Authorization`: `Bearer <TOKEN>`
+4. Click **Connect** → **List Tools** to inspect all 8 tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`).
+
+### Cursor (`.cursor/mcp.json`)
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "https://twiggy-genie-lake.vercel.app/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      }
+    }
+  }
+}
+```
+
+### Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://twiggy-genie-lake.vercel.app/mcp",
+        "--header",
+        "Authorization: Bearer YOUR_TOKEN"
+      ]
+    }
+  }
+}
+```
+
+---
+
+## Local Development
+
+```powershell
+npm install
+cp .env.example .env   # fill in DATABASE_URL and GOOGLE_GENERATIVE_AI_API_KEY
+npm run db:push
+npm run db:seed
+npm run dev
+```
+
+Run tests and checks:
+
+```powershell
+npm test               # Vitest unit + DB + MCP integration suite
+npm run typecheck      # tsc --noEmit
+npm run build          # Next.js production build
+npm run mcp:e2e        # Grader-style MCP E2E script (defaults to http://localhost:3000)
+```
+
+Run the E2E script against the live Vercel deployment:
+
+```powershell
+$env:BASE_URL = "https://twiggy-genie-lake.vercel.app"
+npm run mcp:e2e
+```
