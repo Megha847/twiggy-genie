@@ -99,3 +99,31 @@ export function extractConstraintsFromMessage(text: string): ExtractedConstraint
 
   return result;
 }
+
+const VAGUE_REQUEST_REGEX =
+  /^(something\s+nice|something\s+good|anything\s+nice|anything\s+good|surprise\s+me|order\s+something|order\s+something\s+nice|order\s+food|get\s+me\s+food|i'?m\s+hungry|feed\s+me|whatever|anything|recommend\s+something|suggest\s+something|dunno|not\s+sure)[\s.!?]*$/i;
+
+const EMPTY_CART_EDIT_REGEX =
+  /^(make\s+it\s+(two|three|four|2|3|4)|double\s+it|add\s+one\s+more|one\s+more|remove\s+that|remove\s+it|swap\s+that|swap\s+it|cancel\s+that)[\s.!?]*$/i;
+
+/**
+ * Detects requests that are too ambiguous to add items safely without asking
+ * ONE clarifying question first (e.g. "something nice", or "make it two" on an empty cart).
+ */
+export function getClarifyingQuestionIfNeeded(
+  rawText: string,
+  cartItemCount: number
+): string | null {
+  const text = rawText.trim().replace(/\s+/g, " ");
+  if (!text) return null;
+
+  if (cartItemCount === 0 && EMPTY_CART_EDIT_REGEX.test(text)) {
+    return "Your cart is empty — which dish would you like me to add?";
+  }
+
+  if (VAGUE_REQUEST_REGEX.test(text)) {
+    return "What cuisine, dish, spice level, or budget are you in the mood for?";
+  }
+
+  return null;
+}

@@ -113,16 +113,23 @@ const LIST_PRICE_INPUT_PER_M = 0.1;
 const LIST_PRICE_OUTPUT_PER_M = 0.4;
 
 function parseArgs(argv: string[]) {
+  const envIds = process.env.EVAL_IDS?.trim()
+    ? process.env.EVAL_IDS.split(",")
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    : null;
+  const envLimit = process.env.EVAL_LIMIT ? Number(process.env.EVAL_LIMIT) : null;
+
   const opts = {
     baseUrl: (process.env.EVAL_BASE_URL ?? process.env.BASE_URL ?? "http://localhost:3000").replace(/\/+$/, ""),
-    ids: null as number[] | null,
-    limit: null as number | null,
+    ids: envIds,
+    limit: envLimit && Number.isFinite(envLimit) && envLimit > 0 ? envLimit : null,
     delayMs: Number(process.env.EVAL_DELAY_MS ?? "1200"),
     concurrency: Math.max(1, Number(process.env.EVAL_CONCURRENCY ?? "1")),
-    resume: false,
-    outFile: path.resolve(process.cwd(), "eval-results/latest.json"),
-    updateReadme: true,
-    keepUsers: false,
+    resume: process.env.EVAL_RESUME === "true",
+    outFile: path.resolve(process.cwd(), process.env.EVAL_OUT ?? "eval-results/latest.json"),
+    updateReadme: process.env.EVAL_NO_README !== "true",
+    keepUsers: process.env.EVAL_KEEP_USERS === "true",
   };
 
   for (let i = 0; i < argv.length; i++) {

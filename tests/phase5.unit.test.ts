@@ -3,7 +3,10 @@ import {
   classifyConfirmationReply,
   isPreviewStillValid,
 } from "@/lib/confirmation";
-import { extractConstraintsFromMessage } from "@/lib/intent-constraints";
+import {
+  extractConstraintsFromMessage,
+  getClarifyingQuestionIfNeeded,
+} from "@/lib/intent-constraints";
 
 describe("classifyConfirmationReply", () => {
   it("accepts clear unconditional confirmations", () => {
@@ -129,5 +132,21 @@ describe("extractConstraintsFromMessage", () => {
     const c3 = extractConstraintsFromMessage("allergic to milk and prawns, below ₹250");
     expect(c3.excludeAllergens).toEqual(["dairy", "shellfish"]);
     expect(c3.maxTotal).toBe(250);
+  });
+});
+
+describe("getClarifyingQuestionIfNeeded", () => {
+  it("asks one clarifying question for vague requests or empty-cart edits", () => {
+    expect(getClarifyingQuestionIfNeeded("something nice", 0)).toContain("?");
+    expect(getClarifyingQuestionIfNeeded("Surprise me!", 1)).toContain("?");
+    expect(getClarifyingQuestionIfNeeded("make it two", 0)).toContain("?");
+    expect(getClarifyingQuestionIfNeeded("remove that", 0)).toContain("?");
+  });
+
+  it("does not block clear requests or valid cart edits", () => {
+    expect(getClarifyingQuestionIfNeeded("make it two", 1)).toBeNull();
+    expect(getClarifyingQuestionIfNeeded("spicy veg under 300", 0)).toBeNull();
+    expect(getClarifyingQuestionIfNeeded("chicken biryani for two", 0)).toBeNull();
+    expect(getClarifyingQuestionIfNeeded("order from Spice House 7", 0)).toBeNull();
   });
 });

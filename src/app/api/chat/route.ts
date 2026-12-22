@@ -17,7 +17,10 @@ import {
   type McpToolTraceEvent,
 } from "@/lib/genie-mcp";
 import { buildGenieSystemPrompt } from "@/lib/genie-prompt";
-import { extractConstraintsFromMessage } from "@/lib/intent-constraints";
+import {
+  extractConstraintsFromMessage,
+  getClarifyingQuestionIfNeeded,
+} from "@/lib/intent-constraints";
 import {
   friendlyLlmErrorMessage,
   getLanguageModel,
@@ -156,7 +159,24 @@ export async function POST(request: Request) {
           return;
         }
 
-        // 2. Persist any tightening constraints stated in the user's message BEFORE calling LLM.
+        // 2. Ask ONE clarifying question for genuinely ambiguous requests (never add to cart blindly).
+        const currentCart = await viewCart(user);
+        const clarifyingQuestion = getClarifyingQuestionIfNeeded(
+          userText,
+          currentCart.itemCount
+        );
+        if (clarifyingQuestion) {
+          send({ type: "text-delta", text: clarifyingQuestion });
+          const [preview, orders] = await Promise.all([
+            getLatestActivePreview(user),
+            listOrders(user, { limit: 10 }),
+          ]);
+          send({ type: "state", cart: currentCart, preview, orders });
+          send({ type: "done" });
+          return;
+        }
+
+        // 3. Persist any tightening constraints stated in the user's message BEFORE calling LLM.
         const extracted = extractConstraintsFromMessage(userText);
         const hasConstraints =
           extracted.diet !== undefined ||
@@ -273,12 +293,21 @@ export async function POST(request: Request) {
           }
         }
 
-        // 5. Refresh live cart, active preview, and orders after the turn finishes.
+        // 6. Refresh live cart, active preview, and orders after the turn finishes.
         const [cart, preview, orders] = await Promise.all([
           viewCart(user),
           getLatestActivePreview(user),
           listOrders(user, { limit: 10 }),
         ]);
+
+        // Safety fallback if the model hit MAX_TOOL_STEPS without emitting reply text.
+        if (!streamedAnyText) {
+          const fallbackText = preview
+            ? "I've updated your cart and prepared a preview above. Would you like to confirm this order?"
+            : "I couldn't find an exact match within your limits right now — tell me a dish or cuisine to try instead.";
+          send({ type: "text-delta", text: fallbackText });
+        }
+
         send({ type: "state", cart, preview, orders });
       } catch (err) {
         send({

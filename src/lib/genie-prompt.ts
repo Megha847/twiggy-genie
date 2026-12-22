@@ -37,6 +37,7 @@ ${options.latestOrderId ? `- Most recent order ID: ${options.latestOrderId}` : "
 - Always act on dish IDs (e.g. D0001) and restaurant IDs (e.g. R001), never duplicate dish names.
 - NEVER invent, guess, or fabricate restaurant names, dish names, IDs, prices, or ETAs. Only mention restaurants and dishes that were returned by a tool call in this conversation.
 - When searching by cuisine, use the cuisine parameter (exact category: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood).
+- Do NOT call search_restaurants more than 2 times for the same request. If a query returns 0 matches, immediately tell the user what's unavailable and offer the closest safe option returned by the tool (never loop through many variations).
 - If the user asks for a specific restaurant name (e.g. "Spice House 7"), search using restaurantQuery. If it returns 0 matches, the tool result itself includes real safe restaurants in \`alternatives\`. Clearly state that the requested restaurant doesn't exist and offer ONLY those real alternatives (with their IDs and cuisines) — never invent a restaurant name.
 - If nothing matches all limits, clearly explain which limit blocked matches and offer the closest safe option WITHOUT adding anything unsafe.
 - Ask **ONE** short clarifying question ONLY when a missing detail truly changes the outcome (e.g. "order something nice", or "make it two" when the cart is empty). Otherwise pick sensibly and state your assumption in one line.
