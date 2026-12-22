@@ -3,6 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  applyVoiceTranscript,
+  cleanTextForSpeech,
+  friendlyVoiceError,
+  getSpeechRecognitionCtor,
+  isSpeechSynthesisSupported,
+  SUPPORTED_VOICE_LANGS,
+  type MinimalSpeechRecognition,
+  type VoiceLang,
+} from "@/lib/voice";
 import SafeMarkdown from "./SafeMarkdown";
 
 interface UserInfo {
@@ -181,9 +191,126 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
   const [timeScale, setTimeScale] = useState<number>(1);
   const [trackedOrderId, setTrackedOrderId] = useState<string | null>(null);
 
+  // Voice input (SpeechRecognition) & optional spoken replies (speechSynthesis).
+  const [micSupported, setMicSupported] = useState<boolean | null>(null);
+  const [ttsSupported, setTtsSupported] = useState<boolean>(false);
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>("en-IN");
+  const [listening, setListening] = useState<boolean>(false);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  const [speakReplies, setSpeakReplies] = useState<boolean>(false);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastTrackedStatusRef = useRef<Record<string, string>>({});
   const eventSourceRef = useRef<EventSource | null>(null);
+  const recognitionRef = useRef<MinimalSpeechRecognition | null>(null);
+  const speakRepliesRef = useRef<boolean>(false);
+  const voiceLangRef = useRef<VoiceLang>("en-IN");
+
+  useEffect(() => {
+    speakRepliesRef.current = speakReplies;
+    if (!speakReplies && typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  }, [speakReplies]);
+
+  useEffect(() => {
+    voiceLangRef.current = voiceLang;
+  }, [voiceLang]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const win = window as unknown as {
+      SpeechRecognition?: new () => MinimalSpeechRecognition;
+      webkitSpeechRecognition?: new () => MinimalSpeechRecognition;
+      speechSynthesis?: SpeechSynthesis;
+    };
+    setMicSupported(getSpeechRecognitionCtor(win) !== null);
+    setTtsSupported(isSpeechSynthesisSupported(win));
+
+    return () => {
+      recognitionRef.current?.abort?.();
+      recognitionRef.current = null;
+      win.speechSynthesis?.cancel();
+    };
+  }, []);
+
+  function speakText(rawText: string) {
+    if (!speakRepliesRef.current || typeof window === "undefined" || !window.speechSynthesis) {
+      return;
+    }
+    const cleaned = cleanTextForSpeech(rawText);
+    if (!cleaned) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      utterance.lang = voiceLangRef.current;
+      const voices = window.speechSynthesis.getVoices();
+      const match = voices.find((v) => v.lang.toLowerCase() === voiceLangRef.current.toLowerCase());
+      if (match) utterance.voice = match;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // ignore TTS failures cleanly
+    }
+  }
+
+  function toggleListening() {
+    if (typeof window === "undefined") return;
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor(
+      window as unknown as {
+        SpeechRecognition?: new () => MinimalSpeechRecognition;
+        webkitSpeechRecognition?: new () => MinimalSpeechRecognition;
+      }
+    );
+    if (!Ctor) {
+      setMicSupported(false);
+      return;
+    }
+
+    setVoiceNote(null);
+    const recognition = new Ctor();
+    recognition.lang = voiceLang;
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      let transcript = "";
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res?.[0]?.transcript) {
+          transcript += `${res[0].transcript} `;
+        }
+      }
+      // Voice input ONLY fills the message box; user sends as normal text.
+      if (transcript.trim()) {
+        setInput((prev) => applyVoiceTranscript(prev, transcript));
+        setVoiceNote("Voice text added — review and tap Send.");
+      }
+    };
+
+    recognition.onerror = (event) => {
+      setVoiceNote(friendlyVoiceError(event.error));
+      setListening(false);
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      setVoiceNote("Could not start microphone. Please try again.");
+      setListening(false);
+    }
+  }
 
   async function refreshState() {
     try {
@@ -315,6 +442,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
     setGlobalError(null);
+    setVoiceNote(null);
     setInput("");
     setMobileTab("chat");
 
@@ -362,6 +490,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let fullReply = "";
 
       while (true) {
         const { value, done } = await reader.read();
@@ -381,6 +510,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
 
           if (evt.type === "text-delta" && typeof evt.text === "string") {
             const delta = evt.text;
+            fullReply += delta;
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -437,6 +567,9 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
           }
         }
       }
+      if (fullReply.trim()) {
+        speakText(fullReply);
+      }
     } catch {
       setMessages((prev) =>
         prev.map((m) =>
@@ -479,6 +612,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
       if (data.status === "placed" && data.order?.id) {
         startTrackingOrder(data.order.id, data.order.status);
       }
+      setVoiceNote(null);
       setMessages((prev) => [
         ...prev,
         {
@@ -488,6 +622,9 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
           traces: data.trace ? [data.trace] : undefined,
         },
       ]);
+      if (typeof data.message === "string") {
+        speakText(data.message);
+      }
     } catch {
       setGlobalError("Network error while confirming.");
     } finally {
@@ -557,6 +694,10 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
   async function handleNewChat() {
     setMessages([]);
     setGlobalError(null);
+    setVoiceNote(null);
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
     await fetch("/api/constraints", { method: "GET" }).catch(() => {});
     await refreshState();
   }
@@ -746,22 +887,76 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
             )}
           </div>
 
-          <form className="chat-composer" onSubmit={handleSubmit}>
-            <input
-              type="text"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask Genie... e.g. spicy veg under 300, make it two, cancel my order"
-              disabled={sending}
-            />
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={sending || !input.trim()}
-            >
-              {sending ? "..." : "Send"}
-            </button>
-          </form>
+          <div className="composer-wrap">
+            {(voiceNote || micSupported === false) && (
+              <div className="voice-bar">
+                {micSupported === false && (
+                  <span className="muted" style={{ fontSize: "0.78rem" }}>
+                    Voice input isn&apos;t supported in this browser — try Chrome or Edge, or type below.
+                  </span>
+                )}
+                {voiceNote && (
+                  <span className="muted" style={{ fontSize: "0.78rem" }}>
+                    {voiceNote}
+                  </span>
+                )}
+              </div>
+            )}
+            <form className="chat-composer" onSubmit={handleSubmit}>
+              {micSupported && (
+                <>
+                  <select
+                    aria-label="Voice language"
+                    className="voice-lang-select"
+                    value={voiceLang}
+                    onChange={(e) => setVoiceLang(e.target.value as VoiceLang)}
+                    disabled={listening}
+                  >
+                    {SUPPORTED_VOICE_LANGS.map((lang) => (
+                      <option key={lang} value={lang}>
+                        {lang === "hi-IN" ? "HI" : "EN"}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className={`btn btn-sm voice-btn ${listening ? "voice-btn-active" : "btn-secondary"}`}
+                    onClick={toggleListening}
+                    disabled={sending}
+                    title={listening ? "Stop listening" : `Voice input (${voiceLang})`}
+                    aria-label={listening ? "Stop voice input" : "Start voice input"}
+                  >
+                    {listening ? "Stop" : "Mic"}
+                  </button>
+                </>
+              )}
+              <input
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Ask Genie... e.g. spicy veg under 300, make it two, cancel my order"
+                disabled={sending}
+              />
+              {ttsSupported && (
+                <button
+                  type="button"
+                  className={`btn btn-sm ${speakReplies ? "btn-primary" : "btn-secondary"}`}
+                  onClick={() => setSpeakReplies((v) => !v)}
+                  title={speakReplies ? "Turn spoken replies off" : "Turn spoken replies on"}
+                  aria-label={speakReplies ? "Mute spoken replies" : "Enable spoken replies"}
+                >
+                  {speakReplies ? "Voice On" : "Voice Off"}
+                </button>
+              )}
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={sending || !input.trim()}
+              >
+                {sending ? "..." : "Send"}
+              </button>
+            </form>
+          </div>
         </section>
 
         <aside className="side-pane">
