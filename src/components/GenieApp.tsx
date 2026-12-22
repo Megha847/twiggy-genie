@@ -161,8 +161,12 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
   const [cart, setCart] = useState<CartState | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [orders, setOrders] = useState<OrderState[]>([]);
+  const [timeScale, setTimeScale] = useState<number>(1);
+  const [trackedOrderId, setTrackedOrderId] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const lastTrackedStatusRef = useRef<Record<string, string>>({});
+  const eventSourceRef = useRef<EventSource | null>(null);
 
   async function refreshState() {
     try {
@@ -177,10 +181,109 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
       setCart(data.cart);
       setPreview(data.preview);
       setOrders(data.orders ?? []);
+      if (data.status === "placed" && data.order?.id) {
+        startTrackingOrder(data.order.id, data.order.status);
+      }
+      if (typeof data.timeScale === "number") setTimeScale(data.timeScale);
     } catch {
       // ignore transient poll error
     }
   }
+
+  function startTrackingOrder(orderId: string, initialStatus?: string) {
+    if (initialStatus) {
+      lastTrackedStatusRef.current[orderId] = initialStatus;
+    }
+    setTrackedOrderId(orderId);
+  }
+
+  // Live SSE order tracking with automatic reconnect across serverless windows.
+  useEffect(() => {
+    if (!trackedOrderId) return;
+    let closed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const STATUS_LABELS: Record<string, string> = {
+      PLACED: "Order placed! Waiting for restaurant confirmation.",
+      ACCEPTED: "Restaurant accepted your order.",
+      PREPARING: "Chef is preparing your food now.",
+      OUT_FOR_DELIVERY: "Your order is out for delivery!",
+      DELIVERED: "Order delivered. Enjoy your meal!",
+      CANCELLED: "Order was cancelled.",
+    };
+
+    function connect() {
+      if (closed) return;
+      eventSourceRef.current?.close();
+      const es = new EventSource(`/api/orders/${trackedOrderId}/stream`);
+      eventSourceRef.current = es;
+
+      es.addEventListener("status", (evt) => {
+        try {
+          const payload = JSON.parse((evt as MessageEvent).data) as {
+            id: string;
+            restaurantName: string;
+            status: string;
+            canCancel: boolean;
+            etaMinutes: number;
+            timeScale?: number;
+          };
+          if (typeof payload.timeScale === "number") setTimeScale(payload.timeScale);
+
+          // Update order row live in sidebar
+          setOrders((prev) =>
+            prev.map((o) =>
+              o.id === payload.id
+                ? { ...o, status: payload.status, canCancel: payload.canCancel }
+                : o
+            )
+          );
+
+          const prevStatus = lastTrackedStatusRef.current[payload.id];
+          if (prevStatus && prevStatus !== payload.status) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `trk_${payload.id}_${payload.status}_${Date.now()}`,
+                role: "assistant",
+                content: `**Live update (${payload.id}):** \`${payload.status}\` — ${STATUS_LABELS[payload.status] ?? payload.restaurantName}`,
+              },
+            ]);
+          }
+          lastTrackedStatusRef.current[payload.id] = payload.status;
+        } catch {
+          // ignore malformed event
+        }
+      });
+
+      es.addEventListener("end", () => {
+        es.close();
+        setTrackedOrderId((cur) => (cur === trackedOrderId ? null : cur));
+      });
+
+      es.addEventListener("reconnect", () => {
+        es.close();
+        if (!closed) {
+          reconnectTimer = setTimeout(connect, 1000);
+        }
+      });
+
+      es.onerror = () => {
+        es.close();
+        if (!closed) {
+          reconnectTimer = setTimeout(connect, 2500);
+        }
+      };
+    }
+
+    connect();
+    return () => {
+      closed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      eventSourceRef.current?.close();
+      eventSourceRef.current = null;
+    };
+  }, [trackedOrderId]);
 
   useEffect(() => {
     refreshState();
@@ -290,7 +393,19 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
             if (evt.cart !== undefined) setCart(evt.cart as CartState | null);
             if (evt.preview !== undefined)
               setPreview(evt.preview as PreviewState | null);
-            if (Array.isArray(evt.orders)) setOrders(evt.orders as OrderState[]);
+            if (Array.isArray(evt.orders)) {
+              const nextOrders = evt.orders as OrderState[];
+              setOrders(nextOrders);
+              const newest = nextOrders[0];
+              if (
+                newest &&
+                newest.status !== "DELIVERED" &&
+                newest.status !== "CANCELLED" &&
+                lastTrackedStatusRef.current[newest.id] === undefined
+              ) {
+                startTrackingOrder(newest.id, newest.status);
+              }
+            }
           } else if (evt.type === "error" && typeof evt.message === "string") {
             const errText = evt.message;
             setMessages((prev) =>
@@ -346,6 +461,9 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
       setCart(data.cart);
       setPreview(data.preview);
       setOrders(data.orders ?? []);
+      if (data.status === "placed" && data.order?.id) {
+        startTrackingOrder(data.order.id, data.order.status);
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -736,7 +854,14 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
 
           <div className="panel-section">
             <div className="panel-title">
-              <span>Recent Orders</span>
+              <span>
+                Recent Orders{" "}
+                {timeScale > 1 && (
+                  <span className="pill pill-warn" style={{ marginLeft: 4 }}>
+                    {timeScale}x demo
+                  </span>
+                )}
+              </span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -769,8 +894,17 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                   <div className="muted" style={{ fontSize: "0.78rem" }}>
                     {o.restaurantName} · ₹{o.totalAmount} · ETA {o.etaMinutes} min
                   </div>
-                  {o.canCancel && (
-                    <div>
+                  <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
+                    {o.status !== "DELIVERED" && o.status !== "CANCELLED" && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => startTrackingOrder(o.id, o.status)}
+                      >
+                        {trackedOrderId === o.id ? "Live..." : "Track Live"}
+                      </button>
+                    )}
+                    {o.canCancel && (
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
@@ -778,8 +912,8 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                       >
                         Cancel Order
                       </button>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               ))
             )}
