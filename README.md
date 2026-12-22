@@ -11,6 +11,7 @@ Food delivery commerce API, remote stateless MCP server (`/mcp`), and **Genie** 
 - **Shared service-layer safety (`src/services/commerce.ts`):** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergen blocking + synonym normalization (`milk`, `nuts`, `prawns`, etc.), tightening-only session limits, city-scoped search, honest cross-city `CROSS_CITY_LONG_ETA` warning (hard-blocked by explicit `maxEtaMinutes`), closed-restaurant blocking, server-computed totals, hard `"under X"` limits, budget ack, and `>₹2,000` second confirmation.
 - **Zero prompt-injection leakage:** Restaurant `description` is never selected or returned anywhere (no hardcoded IDs). Genie dogfoods our real `/mcp` endpoint, never receives `place_order`, and strictly classifies replies so `"yes, but add..."` is treated as an edit, never a confirmation.
 - **Atomic single-use confirmation IDs:** 10-minute `cfm_...` IDs bound to user, SHA-256 cart hash, total, `used_at`, and `dismissed_at`, claimed atomically via `UPDATE ... RETURNING` (verified with 5 parallel calls).
+- **Phase 8 features (live):** Hinglish understanding & reply matching (`kam`, `tak`, `mein`, `bina`, `teekha`, `shakahari`), serverless-safe SSE live order tracking (`/api/orders/[id]/stream` with auto-reconnect and `TIME_SCALE` demo mode), and **"Your usual"** order history suggestions (re-validated against current diet/allergens at add time).
 
 ---
 
@@ -132,6 +133,7 @@ npm run build          # Next.js production build
 npm run mcp:e2e        # Grader-style MCP E2E script (defaults to http://localhost:3000)
 npm run redteam        # 31-case adversarial MCP red-team suite
 npm run eval           # 40-intent DB-scored eval suite (writes eval-results/latest.json + README table)
+npm run eval:hinglish  # 5-intent Hinglish live eval suite (writes eval-results/hinglish.json)
 ```
 
 Run checks against the live Vercel deployment:
@@ -147,9 +149,7 @@ npx tsx scripts/eval.ts --base-url https://twiggy-genie-lake.vercel.app --delay 
 ```
 
 ## What I'd Do Next
-- Live order tracking over SSE (pushing status updates without manual refresh).
-- "Order your usual" shortcut built from past delivered orders.
-- Hinglish understanding and browser voice input/output.
+- Browser voice input and output (Web Speech API).
 - Group ordering via shared cart link with per-person allergen & diet checks.
 - Persistent chat history stored in Postgres alongside carts and orders.
 

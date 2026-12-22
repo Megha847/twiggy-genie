@@ -132,6 +132,25 @@ sequenceDiagram
 
 ---
 
+## 8. Phase 8 Additions
+
+1. **Hinglish support (`src/lib/intent-constraints.ts`, `src/lib/confirmation.ts`, `src/lib/genie-prompt.ts`):**
+   - Extracts diet (`shakahari`, `veg ... chahiye`), allergens (`bina`, `doodh`, `moongfali`, `jhinga`, `anda`, trailing `nahi chahiye` / `se allergy`), hard budget (`se kam`, `tak`, `ke andar`, `mein`), ETA (`30 min mein`), and spice (`teekha nahi`, `kam teekha`).
+   - Classifies Hinglish confirmations (`haan confirm kar do`, `theek hai order kar do`), cancels (`nahi rehne do`), and edit phrases (`haan lekin...`, `haan par...`).
+   - Prompt instructs Genie to mirror the user's language (English or Hinglish) while keeping IDs, dish names, and ₹ amounts exact.
+   - Tested with `tests/phase8.hinglish.test.ts` and 5 dedicated live intents in `scripts/eval-hinglish.ts` (without modifying `data/intents.json`).
+
+2. **Serverless-safe SSE live order tracking (`GET /api/orders/[id]/stream`, `src/components/GenieApp.tsx`):**
+   - Derives order status purely from Postgres timestamps (`trackOrder`), requiring no background timers or in-memory state.
+   - Streams `event: status` frames when status changes (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` or `CANCELLED`), emits `event: end` on terminal states, and emits `event: reconnect` (`retry: 1000`) after a 22-second serverless window so the browser `EventSource` reconnects seamlessly.
+   - Respects `TIME_SCALE` env var (e.g. `TIME_SCALE=60` = 1 min per second for demos) and displays a demo-speed badge when `TIME_SCALE > 1`.
+
+3. **"Your usual" from order history (`getYourUsual`, `GET /api/orders/usual`, `get_usual_order` helper):**
+   - Aggregates the user's most frequently ordered non-cancelled combo (breaking ties by recency).
+   - Re-checks every dish against **current** restaurant open status, diet, allergens, and session constraints — and Genie still re-adds items through `/mcp` `add_to_cart` so safety checks always execute again at add time.
+
+---
+
 ## 7. Known Limits
 
 - **Simulated delivery & payments:** No real payment gateway or courier dispatch; order status derives from timestamps.
