@@ -197,4 +197,14 @@ describe("order lifecycle derived from timestamps", () => {
     expect(canCancelStatus("DELIVERED")).toBe(false);
     expect(canCancelStatus("CANCELLED")).toBe(false);
   });
+
+  it("scales stage transition times when TIME_SCALE is set", () => {
+    const placedAt = new Date("2026-06-15T12:00:00.000Z");
+    const tsFast = buildOrderTimestamps(placedAt, 30, 60);
+    // At 60x, 1 min -> 1 sec, 3 min -> 3 sec, 15 min -> 15 sec, 30 min -> 30 sec
+    expect(tsFast.acceptedAt.getTime() - placedAt.getTime()).toBe(1000);
+    expect(tsFast.preparingAt.getTime() - placedAt.getTime()).toBe(3000);
+    expect(tsFast.outForDeliveryAt.getTime() - placedAt.getTime()).toBe(15_000);
+    expect(tsFast.deliveredAt.getTime() - placedAt.getTime()).toBe(30_000);
+  });
 });
