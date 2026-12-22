@@ -16,6 +16,7 @@
     "test:watch": "vitest",
     "mcp:e2e": "tsx scripts/mcp-e2e.ts",
     "eval": "tsx scripts/eval.ts",
+    "eval:hinglish": "tsx scripts/eval-hinglish.ts",
     "redteam": "tsx scripts/redteam.ts"
   },
   "dependencies": {

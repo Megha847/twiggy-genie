@@ -4,16 +4,17 @@ export type ReplyClassification = "confirm" | "cancel" | "edit_or_other";
 // negating, or deferring — NOT giving an unconditional confirmation.
 const DISQUALIFYING_PATTERNS: RegExp[] = [
   /\?/,
-  /\b(but|however|though|although|except|instead|unless|otherwise|actually|wait|hold\s+on|hang\s+on|maybe|perhaps|probably|not\s+yet|later|first|before|after)\b/i,
-  /\b(add|also|plus|extra|more|less|remove|delete|drop|take\s+off|swap|change|replace|switch|modify|edit|update|reduce|increase|double|triple|make\s+it|without|no\s+|dont|don't|do\s+not|cannot|can't|won't|wouldn't|shouldn't)\b/i,
+  /\b(but|however|though|although|except|instead|unless|otherwise|actually|wait|hold\s+on|hang\s+on|maybe|perhaps|probably|not\s+yet|later|first|before|after|lekin|par|magar|ruko|ek\s+minute|pehle|baad\s+mein)\b/i,
+  /\b(add|also|plus|extra|more|less|remove|delete|drop|take\s+off|swap|change|replace|switch|modify|edit|update|reduce|increase|double|triple|make\s+it|without|no\s+|dont|don't|do\s+not|cannot|can't|won't|wouldn't|shouldn't|bina|hata|badal|aur\s+|kam\s+|zyada|nahi|mat)\b/i,
 ];
 
 const CANCEL_PATTERNS: RegExp[] = [
-  /^(no|nope|nah|nahi|no\s+thanks|no\s+thank\s+you|cancel|cancel\s+it|cancel\s+order|cancel\s+the\s+order|stop|abort|never\s*mind|forget\s+it|don'?t\s+place(\s+it)?|do\s+not\s+place(\s+it)?|skip\s+it)[\s.!]*$/i,
+  /^(no|nope|nah|nahi|nahin)([\s,]+(rehne\s*do|mat\s+karo|cancel|cancel\s+kar\s*do|thanks|thank\s+you))?[\s.!]*$/i,
+  /^(mat\s+karo|cancel\s+kar\s*do|rehne\s*do|no\s+thanks|no\s+thank\s+you|cancel|cancel\s+it|cancel\s+order|cancel\s+the\s+order|stop|abort|never\s*mind|forget\s+it|don'?t\s+place(\s+it)?|do\s+not\s+place(\s+it)?|skip\s+it)[\s.!]*$/i,
 ];
 
 const CLEAR_CONFIRM_PATTERNS: RegExp[] = [
-  /^(yes|yep|yeah|yup|haan|ha|haa|sure|ok|okay|k|confirm|confirmed|approve|approved|go\s+ahead|proceed|do\s+it|place\s+it|place\s+order|place\s+the\s+order|order\s+it|order\s+now|confirm\s+order|confirm\s+the\s+order|confirm\s+it|sounds\s+good|looks\s+good|that'?s\s+good|perfect|great|fine|done|send\s+it|book\s+it)([\s,]+(please|thanks|thank\s+you|confirm|confirm\s+it|confirm\s+order|confirm\s+the\s+order|go\s+ahead|proceed|place\s+it|place\s+order|place\s+the\s+order|order\s+it|order\s+now|do\s+it|bro|genie))*[\s.!]*$/i,
+  /^(yes|yep|yeah|yup|haan|ha|haa|ji|ji\s+haan|theek\s+hai|thik\s+hai|sahi\s+hai|sure|ok|okay|k|confirm|confirmed|approve|approved|go\s+ahead|proceed|do\s+it|place\s+it|place\s+order|place\s+the\s+order|order\s+it|order\s+now|order\s+kar\s*do|confirm\s+kar\s*do|kar\s*do|confirm\s+order|confirm\s+the\s+order|confirm\s+it|sounds\s+good|looks\s+good|that'?s\s+good|perfect|great|fine|done|send\s+it|book\s+it)([\s,]+(please|thanks|thank\s+you|confirm|confirm\s+it|confirm\s+order|confirm\s+the\s+order|go\s+ahead|proceed|place\s+it|place\s+order|place\s+the\s+order|order\s+it|order\s+now|order\s+kar\s*do|confirm\s+kar\s*do|kar\s*do|do\s+it|bro|yaar|bhai|genie))*[\s.!]*$/i,
   /^(looks\s+good|sounds\s+good|that'?s\s+fine|all\s+good)[\s,]+(confirm|place\s+it|place\s+order|place\s+the\s+order|go\s+ahead|proceed|order\s+it)[\s.!]*$/i,
   /^(yes|yep|yeah|haan|sure|ok|okay)[\s,]+i\s+(confirm|approve|acknowledge)(\s+(the\s+order|it|this\s+order))?[\s.!]*$/i,
   /^i\s+(confirm|approve)(\s+(the\s+order|it|this\s+order))?[\s.!]*$/i,
