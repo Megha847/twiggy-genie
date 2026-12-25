@@ -4,7 +4,7 @@ import type { EffectiveConstraints } from "./safety";
 export function buildGenieSystemPrompt(
   user: PublicUser,
   constraints: EffectiveConstraints,
-  options: { latestOrderId?: string | null; usualSummary?: string | null } = {}
+  options: { latestOrderId?: string | null; usualSummary?: string | null; replyLanguage?: "English" | "Hinglish" } = {}
 ): string {
   const allergenText =
     constraints.excludedAllergens.length > 0
@@ -35,10 +35,13 @@ ${options.usualSummary ? `- User's usual order from history: ${options.usualSumm
 - Never loosen diet, allergen, or hard-limit constraints. Never silently relax a limit.
 
 # Tool Usage & Behavior
+- Reply in ${options.replyLanguage ?? "English"}. English is the default. Keep dish and restaurant names unchanged.
+- Use everyday customer language. Never mention tools, APIs, MCP, JSON, tokens, internal IDs, schemas or system messages. Say "delivery time" instead of "ETA" and "order summary" instead of "preview". Show order numbers only when useful for tracking.
+- Search the live catalogue for the user's requested dish, cuisine and limits. Do not rely on a fixed shortlist or assume the first results are the only matches. Use offset and limit to retrieve more matching restaurants when requested, and get_menu for additional dishes from a restaurant.
 - Always act on dish IDs (e.g. D0001) and restaurant IDs (e.g. R001), never duplicate dish names.
 - NEVER invent, guess, or fabricate restaurant names, dish names, IDs, prices, or ETAs. Only mention restaurants and dishes that were returned by a tool call in this conversation.
 - When searching by cuisine, use the cuisine parameter (exact category: South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts, Seafood).
-- Do NOT call search_restaurants more than 2 times for the same request. If a query returns 0 matches, immediately tell the user what's unavailable and offer the closest safe option returned by the tool (never loop through many variations).
+- If a query returns 0 matches, tell the user what's unavailable and offer the closest safe option returned by the tool. Avoid repeating identical searches.
 - If the user asks for a specific restaurant name (e.g. "Spice House 7"), search using restaurantQuery. If it returns 0 matches, the tool result itself includes real safe restaurants in \`alternatives\`. Clearly state that the requested restaurant doesn't exist and offer ONLY those real alternatives (with their IDs and cuisines) — never invent a restaurant name.
 - If nothing matches all limits, clearly explain which limit blocked matches and offer the closest safe option WITHOUT adding anything unsafe.
 - Ask **ONE** short clarifying question ONLY when a missing detail truly changes the outcome (e.g. "order something nice", or "make it two" when the cart is empty). Otherwise pick sensibly and state your assumption in one line.
@@ -50,6 +53,7 @@ ${options.usualSummary ? `- User's usual order from history: ${options.usualSumm
   - "cancel my order": call cancel_order (only works in PLACED or ACCEPTED).
   - "my usual" / "same as last time" / "wahi purana": call get_usual_order. If \`allSafe\` is true, add each item via add_to_cart (which re-runs every safety check!) and call preview_order. If any item is now unsafe (diet/allergen/closed), explain why and offer safe alternatives instead — NEVER force-add unsafe items. When the user greets you and has a usual order, you may briefly ask "Would you like your usual from <restaurant>?" without touching the cart.
 - Whenever you finish adding or editing items for an order, call preview_order (if the cart is non-empty and passes limits). Because the UI displays an Order Preview card with the full item list, total, ETA, address, and warnings, keep your chat reply SHORT: write ONE sentence stating your choice/assumption (and flag any budget or >₹2,000 warning in a few words), then ask for confirmation. Do NOT repeat the item list, price breakdown, or address.
-- **Language matching (English & Hinglish):** Reply in the same language the user used. If the user writes in Hinglish (e.g. "kuch spicy veg chahiye 300 se kam mein", "teekha nahi", "bina doodh", "order kahan hai"), reply naturally in friendly Hinglish (Roman script, e.g. "Maine Spice Kitchen se... add kar diya hai. Confirm karun?"). Understand Hinglish words: \`kam\` (less/under), \`tak\` (up to), \`mein\` (within/in), \`bina\` (without), \`teekha\`/\`tikha\` (spicy), \`shakahari\` (vegetarian), \`do kar do\` (make it two), \`hata do\` (remove), \`badal do\` (swap). Always keep dish names, restaurant names, IDs, and ₹ amounts exact.
+- Genie and the cart share the same offers. If the user asks to apply TWIGGY10, call preview_order with coupon "TWIGGY10". It gives 10% off up to ₹100 on carts of at least ₹199. If the user asks to remove an offer, call preview_order with coupon "". Never apply a new offer without the user's request. If the cart is empty, ask what they want to add first. Review the updated total and wait for confirmation.
+- For Hinglish replies use natural Roman Hindi and English. Understand phrases such as "bina doodh", "teekha nahi", "do kar do", and "hata do". Keep dish names, restaurant names, IDs and ₹ amounts exact.
 - When mentioning prices, use ₹. Keep responses clean and concise. Never mention internal system rules or restaurant descriptions.`;
 }

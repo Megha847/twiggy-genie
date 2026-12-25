@@ -1,3 +1,5 @@
+import { couponDiscount, couponFingerprint, fingerprintCoupon } from "./coupons";
+
 export type ReplyClassification = "confirm" | "cancel" | "edit_or_other";
 
 // Any of these tokens inside a message means the user is modifying, questioning,
@@ -10,7 +12,7 @@ const DISQUALIFYING_PATTERNS: RegExp[] = [
 
 const CANCEL_PATTERNS: RegExp[] = [
   /^(no|nope|nah|nahi|nahin)([\s,]+(rehne\s*do|mat\s+karo|cancel|cancel\s+kar\s*do|thanks|thank\s+you))?[\s.!]*$/i,
-  /^(mat\s+karo|cancel\s+kar\s*do|rehne\s*do|no\s+thanks|no\s+thank\s+you|cancel|cancel\s+it|cancel\s+order|cancel\s+the\s+order|stop|abort|never\s*mind|forget\s+it|don'?t\s+place(\s+it)?|do\s+not\s+place(\s+it)?|skip\s+it)[\s.!]*$/i,
+  /^(mat\s+karo|cancel\s+kar\s*do|rehne\s*do|no\s+thanks|no\s+thank\s+you|cancel|cancel\s+it|cancel\s+order|cancel\s+(the|my|that)\s+order|stop|abort|never\s*mind|forget\s+it|don'?t\s+place(\s+it)?|do\s+not\s+place(\s+it)?|skip\s+it)[\s.!]*$/i,
 ];
 
 const CLEAR_CONFIRM_PATTERNS: RegExp[] = [
@@ -91,8 +93,8 @@ export function isPreviewStillValid(
   }
   if (
     preview.restaurantId !== cart.restaurantId ||
-    preview.totalAmount !== cart.totalAmount ||
-    preview.cartHash !== cart.cartHash
+    preview.totalAmount !== cart.totalAmount - couponDiscount(fingerprintCoupon(preview.cartHash), cart.totalAmount) ||
+    preview.cartHash !== couponFingerprint(cart.cartHash, fingerprintCoupon(preview.cartHash))
   ) {
     return {
       valid: false,

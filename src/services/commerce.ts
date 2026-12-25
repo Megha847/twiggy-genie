@@ -13,6 +13,7 @@ import {
   type OrderItemSnapshot,
 } from "@/db";
 import { normalizeAllergens } from "@/lib/allergens";
+import { couponDiscount, couponFingerprint, fingerprintCoupon, normalizeCoupon } from "@/lib/coupons";
 import type { PublicUser } from "@/lib/auth";
 import type { Allergen, Diet, VegType } from "@/lib/constants";
 import {
@@ -98,6 +99,7 @@ export interface SearchRestaurantsInput {
   maxEtaMinutes?: number;
   includeClosed?: boolean;
   limit?: number;
+  offset?: number;
 }
 
 export interface SearchRestaurantsResult {
@@ -105,6 +107,7 @@ export interface SearchRestaurantsResult {
   effectiveConstraints: EffectiveConstraints;
   warnings: string[];
   totalRestaurants: number;
+  nextOffset?: number;
   restaurants: Array<SafeRestaurantSummary & { matchingDishes: DishSummary[] }>;
   alternatives?: Array<SafeRestaurantSummary & { matchingDishes: DishSummary[] }>;
   note?: string;
@@ -245,6 +248,30 @@ function toDishSummary(
     safeForUser: safety.ok,
     unsafeReason: safety.ok ? null : safety.message,
   };
+}
+
+/** Complete catalogue for the user's city, including unavailable dishes for browsing. */
+export async function getCityCatalogue(user: PublicUser) {
+  const db = getDb();
+  const [rows, constraints] = await Promise.all([
+    db.select(SAFE_RESTAURANT_COLUMNS).from(restaurants).where(eq(restaurants.city, user.city)),
+    getSessionConstraints(user),
+  ]);
+  if (!rows.length) return [];
+  const rawDishes = await db.select().from(dishes).where(inArray(dishes.restaurantId, rows.map(r => r.id)));
+  const grouped = new Map<string, typeof rawDishes>();
+  for (const dish of rawDishes) {
+    const group = grouped.get(dish.restaurantId) ?? [];
+    group.push(dish);
+    grouped.set(dish.restaurantId, group);
+  }
+  return rows.map(row => {
+    const restaurant = toSafeRestaurantSummary(row, user);
+    return {
+      ...restaurant,
+      dishes: (grouped.get(row.id) ?? []).map(d => toDishSummary(d, restaurant.travelMinutes, constraints)),
+    };
+  }).sort((a, b) => b.rating - a.rating || a.travelMinutes - b.travelMinutes);
 }
 
 export async function getSessionConstraints(
@@ -572,13 +599,15 @@ export async function searchRestaurants(
 
   results.sort((a, b) => b.rating - a.rating || a.travelMinutes - b.travelMinutes);
   const limit = Math.min(Math.max(input.limit ?? 10, 1), 20);
+  const offset = Math.max(0, Math.floor(input.offset ?? 0));
 
   return {
     city: user.city,
     effectiveConstraints,
     warnings,
     totalRestaurants: results.length,
-    restaurants: results.slice(0, limit),
+    restaurants: results.slice(offset, offset + limit),
+    ...(offset + limit < results.length ? { nextOffset: offset + limit } : {}),
   };
 }
 
@@ -1017,7 +1046,7 @@ export async function clearCart(user: PublicUser): Promise<CartViewResult> {
  */
 export async function previewOrder(
   user: PublicUser,
-  options: { now?: Date } = {}
+  options: { now?: Date; coupon?: string } = {}
 ): Promise<OrderPreviewResult> {
   const ctx = await loadCartContext(user, options);
   if (!ctx.cart || !ctx.restaurant || ctx.items.length === 0) {
@@ -1034,7 +1063,12 @@ export async function previewOrder(
     throw new AppError(first.code, first.message, first.nextStep, 422);
   }
 
-  const cartHash = computeCartHash(ctx.restaurant.id, ctx.items);
+  const coupon = options.coupon ? normalizeCoupon(options.coupon) : undefined;
+  const discount = couponDiscount(coupon, ctx.totalAmount);
+  if (coupon && !discount) {
+    throw new AppError("INVALID_COUPON", "This offer requires code TWIGGY10 and a cart of at least ₹199.", "Check the offer and try again.", 400);
+  }
+  const cartHash = couponFingerprint(computeCartHash(ctx.restaurant.id, ctx.items), coupon);
   const requiresBudgetAck = ctx.totalAmount > user.defaultBudget;
   const requiresHighValueConfirmation = ctx.totalAmount > HIGH_VALUE_THRESHOLD;
 
@@ -1062,7 +1096,7 @@ export async function previewOrder(
     restaurantId: ctx.restaurant.id,
     cartHash,
     itemsSnapshot: snapshot,
-    totalAmount: ctx.totalAmount,
+    totalAmount: ctx.totalAmount - discount,
     etaMinutes: ctx.etaMinutes,
     deliveryAddress: user.addressText,
     warnings: ctx.warnings,
@@ -1075,7 +1109,7 @@ export async function previewOrder(
     previewId,
     restaurant: ctx.restaurant,
     items: snapshot,
-    totalAmount: ctx.totalAmount,
+    totalAmount: ctx.totalAmount - discount,
     etaMinutes: ctx.etaMinutes,
     deliveryAddress: user.addressText,
     profileBudget: user.defaultBudget,
@@ -1176,10 +1210,12 @@ export async function placeOrder(
     throw new AppError(first.code, first.message, first.nextStep, 422);
   }
 
-  const currentHash = computeCartHash(ctx.restaurant.id, ctx.items);
+  const coupon = fingerprintCoupon(preview.cartHash);
+  const payable = ctx.totalAmount - couponDiscount(coupon, ctx.totalAmount);
+  const currentHash = couponFingerprint(computeCartHash(ctx.restaurant.id, ctx.items), coupon);
   if (
     currentHash !== preview.cartHash ||
-    ctx.totalAmount !== preview.totalAmount ||
+    payable !== preview.totalAmount ||
     ctx.restaurant.id !== preview.restaurantId
   ) {
     throw new AppError(
@@ -1247,7 +1283,7 @@ export async function placeOrder(
       restaurantName: ctx.restaurant.name,
       previewId: confirmationId,
       statusOverride: null,
-      totalAmount: ctx.totalAmount,
+      totalAmount: payable,
       etaMinutes: ctx.etaMinutes,
       deliveryAddress: user.addressText,
       placedAt: ts.placedAt,

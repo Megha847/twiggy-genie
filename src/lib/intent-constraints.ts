@@ -40,9 +40,9 @@ const TRAILING_HINGLISH_NEGATION_REGEX =
  * Detects whether a message uses Hinglish phrasing so Genie mirrors the user's language.
  */
 export function isHinglishMessage(text: string): boolean {
-  return /\b(kuch|chahiye|bina|se\s+kam|ke\s+andar|tak|mein|shakahari|teekha|tikha|jhatpat|jaldi|nahi|kar\s*do|de\s*do|batao|banao|bhai|yaar|accha|achha|khaana|khana|khilao|bhook|bhookh|order\s+kar|mangwa|mangwao|lekin|par|mera|meri|kaha|kahan|hai|hoon|doodh|moongfali|anda|ande|jhinga|masaledar|halka|sasta|mehnga)\b/i.test(
-    text
-  );
+  if (/\b(in|use|reply in|respond in|speak)\s+english\b/i.test(text)) return false;
+  // Require clear Hindi phrasing. Food names and common English words alone do not count.
+  return /\b(chahiye|shakahari|teekha|tikha|nahi|kar\s*do|de\s*do|batao|banao|khilao|mangwao|lekin|mera|meri|kahan|hoon)\b|\b(bina\s+(doodh|moongfali|anda)|se\s+kam|ke\s+andar|mein\s+chahiye|order\s+kar)\b/i.test(text);
 }
 
 /**

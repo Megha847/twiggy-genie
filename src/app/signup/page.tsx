@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ALLERGENS, CITIES, DIETS } from "@/lib/constants";
+import AccountLayout from "@/components/AccountLayout";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -48,24 +49,26 @@ export default function SignupPage() {
         setError(data?.error?.message ?? "Could not create account.");
         return;
       }
+      localStorage.removeItem("twiggy-guest");
+      localStorage.removeItem("twiggy-guest-details");
       router.push("/");
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setError("Could not connect. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <main className="page-shell">
-      <div className="card" style={{ maxWidth: 520 }}>
+    <AccountLayout mode="signup">
+      <div>
         <div className="brand-row">
           <span className="brand-badge">T</span>
           <h1 style={{ margin: 0, fontSize: "1.4rem" }}>Create your Twiggy account</h1>
         </div>
         <p className="muted" style={{ margin: 0 }}>
-          Your diet, allergens, and delivery address are enforced automatically by the server on every order.
+          Tell us what you enjoy and where you would like your food delivered.
         </p>
 
         <form className="form-stack" onSubmit={onSubmit}>
@@ -183,6 +186,6 @@ export default function SignupPage() {
           Already have an account? <Link href="/login">Log in</Link>
         </p>
       </div>
-    </main>
+    </AccountLayout>
   );
 }

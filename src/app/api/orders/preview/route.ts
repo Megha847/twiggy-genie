@@ -6,7 +6,8 @@ import { previewOrder } from "@/services/commerce";
 export async function POST(request: Request) {
   try {
     const user = await requireUser(request);
-    const result = await previewOrder(user);
+    const body = await request.json().catch(() => ({})) as { coupon?: unknown } | null;
+    const result = await previewOrder(user, { coupon: typeof body?.coupon === "string" ? body.coupon : undefined });
     return NextResponse.json(result);
   } catch (err) {
     return errorResponse(err);

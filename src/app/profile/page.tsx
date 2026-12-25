@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { ALLERGENS, CITIES, DIETS } from "@/lib/constants";
+import AccountLayout from "@/components/AccountLayout";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -70,7 +71,7 @@ export default function ProfilePage() {
       }
       setSaved("Profile saved! Your new preferences apply immediately.");
     } catch {
-      setError("Network error. Please try again.");
+      setError("Could not connect. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -91,8 +92,8 @@ export default function ProfilePage() {
   }
 
   return (
-    <main className="page-shell">
-      <div className="card" style={{ maxWidth: 540 }}>
+    <AccountLayout mode="profile">
+      <div>
         <div
           style={{
             display: "flex",
@@ -146,7 +147,7 @@ export default function ProfilePage() {
               onChange={(e) => setAddressText(e.target.value)}
             />
             <span className="muted" style={{ fontSize: "0.76rem" }}>
-              Changing your city re-centers default coordinates for ETA calculations. Genie cannot change your address from chat.
+              Your city and address help us show nearby restaurants and delivery times.
             </span>
           </div>
 
@@ -202,6 +203,6 @@ export default function ProfilePage() {
           </div>
         </form>
       </div>
-    </main>
+    </AccountLayout>
   );
 }

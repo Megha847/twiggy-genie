@@ -2,6 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { jsonSchema, tool, type ToolSet } from "ai";
 import { z } from "zod";
+import { couponDiscount } from "./coupons";
 import {
   createApiToken,
   revokeApiTokenByRawToken,
@@ -12,6 +13,7 @@ import {
   getYourUsual,
   removeFromCart,
   updateCartItemQuantity,
+  viewCart,
   type OrderViewResult,
 } from "@/services/commerce";
 import { AppError } from "./errors";
@@ -135,7 +137,8 @@ export async function buildGenieToolsFromMcp(
   user: PublicUser,
   onTrace: (event: McpToolTraceEvent) => void,
   onPreview?: (preview: Record<string, unknown>) => void,
-  onOrderCancelled?: (order: Record<string, unknown>) => void
+  onOrderCancelled?: (order: Record<string, unknown>) => void,
+  defaultCoupon?: string
 ): Promise<ToolSet> {
   const { tools: mcpTools } = await mcp.client.listTools();
   const toolSet: ToolSet = {};
@@ -159,6 +162,10 @@ export async function buildGenieToolsFromMcp(
           rawArgs && typeof rawArgs === "object"
             ? (rawArgs as Record<string, unknown>)
             : {};
+        if (t.name === "preview_order" && args.coupon === undefined && defaultCoupon) {
+          const cart = await viewCart(user);
+          if (couponDiscount(defaultCoupon, cart.totalAmount)) args.coupon = defaultCoupon;
+        }
         const start = Date.now();
         const traceId = `tc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 

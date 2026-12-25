@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import AccountLayout from "@/components/AccountLayout";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -26,24 +27,26 @@ export default function LoginPage() {
         setError(data?.error?.message ?? "Login failed.");
         return;
       }
+      localStorage.removeItem("twiggy-guest");
+      localStorage.removeItem("twiggy-guest-details");
       router.push("/");
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setError("Could not connect. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <main className="page-shell">
-      <div className="card">
+    <AccountLayout mode="login">
+      <div>
         <div className="brand-row">
           <span className="brand-badge">T</span>
           <h1 style={{ margin: 0, fontSize: "1.4rem" }}>Log in to Twiggy Genie</h1>
         </div>
         <p className="muted" style={{ margin: 0 }}>
-          Sign in to chat with Genie, manage your saved diet & allergens, and place safe orders.
+          Log in to explore food and pick up where you left off.
         </p>
 
         <form className="form-stack" onSubmit={onSubmit}>
@@ -77,10 +80,12 @@ export default function LoginPage() {
           </button>
         </form>
 
+        <Link href="/guest" className="btn btn-secondary guest-entry">Continue as guest</Link>
+
         <p className="muted" style={{ marginTop: "1.1rem", marginBottom: 0 }}>
           New here? <Link href="/signup">Create an account</Link>
         </p>
       </div>
-    </main>
+    </AccountLayout>
   );
 }

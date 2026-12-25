@@ -88,7 +88,7 @@ export async function getLatestActivePreview(
     requiresBudgetAck: preview.requiresBudgetAck,
     requiresHighValueConfirmation: preview.requiresHighValueConfirmation,
     highValueAwaitingSecondConfirm:
-      preview.totalAmount > HIGH_VALUE_THRESHOLD && preview.highValueAckedAt != null,
+      preview.requiresHighValueConfirmation && preview.highValueAckedAt != null,
     expiresAt: preview.expiresAt.toISOString(),
   };
 }
@@ -201,7 +201,7 @@ export async function executeUserConfirmation(
   }
 
   // Second explicit confirmation required for orders above ₹2,000!
-  const isHighValue = preview.totalAmount > HIGH_VALUE_THRESHOLD;
+  const isHighValue = preview.requiresHighValueConfirmation;
   if (isHighValue && !preview.highValueAckedAt) {
     await db
       .update(orderPreviews)

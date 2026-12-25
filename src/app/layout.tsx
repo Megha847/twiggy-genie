@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Twiggy Genie",
-  description: "Food delivery commerce API, remote MCP server, and safe AI ordering agent.",
+  description: "Discover restaurants, explore menus and order food with Twiggy Genie.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

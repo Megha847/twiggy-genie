@@ -20,6 +20,7 @@ import { buildGenieSystemPrompt } from "@/lib/genie-prompt";
 import {
   extractConstraintsFromMessage,
   getClarifyingQuestionIfNeeded,
+  isHinglishMessage,
 } from "@/lib/intent-constraints";
 import {
   friendlyLlmErrorMessage,
@@ -28,6 +29,7 @@ import {
   sleep,
 } from "@/lib/llm";
 import {
+  cancelOrder,
   getSessionConstraints,
   getYourUsual,
   listOrders,
@@ -49,6 +51,7 @@ const ChatMessageSchema = z.object({
 const ChatRequestSchema = z.object({
   messages: z.array(ChatMessageSchema).min(1).max(60),
   resetConstraints: z.boolean().optional(),
+  coupon: z.literal("TWIGGY10").optional(),
 });
 
 function formatStreamEvent(event: Record<string, unknown>): Uint8Array {
@@ -106,10 +109,7 @@ export async function POST(request: Request) {
       const mcp = await connectGenieMcp(user, baseUrl).catch((err) => {
         send({
           type: "error",
-          message:
-            err instanceof Error
-              ? `Could not connect to MCP server: ${err.message}`
-              : "Could not connect to MCP server.",
+          message: "Genie is unavailable right now. Please try again shortly.",
         });
         return null;
       });
@@ -123,6 +123,34 @@ export async function POST(request: Request) {
       try {
         // 1. Check if the user is replying to an active order preview.
         const activePreview = await getLatestActivePreview(user);
+        const cancelRequest = /^(?:please\s+)?cancel(?:\s+(?:(?:my|the|that)\s+)?(?:order|it))?(?:\s+ORD-[a-f0-9]+)?[\s.!]*$/i.test(userText);
+        const requestedOrderId = userText.match(/\bORD-[a-f0-9]+\b/i)?.[0].toUpperCase();
+        if (cancelRequest && (!activePreview || requestedOrderId || /cancel\s+(my|the|that)\s+order/i.test(userText))) {
+          const recent = await listOrders(user, { limit: 50 });
+          const active = recent.filter(o => !["DELIVERED", "CANCELLED"].includes(o.status));
+          if (requestedOrderId || active.length > 0 || !activePreview) {
+            let message: string;
+            if (!requestedOrderId && active.length > 1) {
+              message = `Which order should I cancel? ${active.map(o => `${o.restaurantName} (${o.id})`).join(", ")}.`;
+            } else if (!requestedOrderId && active.length === 0) {
+              message = "You have no active orders to cancel.";
+            } else {
+              try {
+                const order = await cancelOrder(user, requestedOrderId ?? active[0]!.id);
+                message = `Your order from ${order.restaurantName} has been cancelled.`;
+              } catch {
+                message = "I couldn’t cancel that order. Orders can only be cancelled before preparation starts. Please check its current status.";
+              }
+            }
+            const [cart, preview, orders] = await Promise.all([
+              viewCart(user), getLatestActivePreview(user), listOrders(user, { limit: 10 }),
+            ]);
+            send({ type: "text-delta", text: message });
+            send({ type: "state", cart, preview, orders });
+            send({ type: "done" });
+            return;
+          }
+        }
         const replyKind = activePreview
           ? classifyConfirmationReply(userText)
           : "edit_or_other";
@@ -218,13 +246,15 @@ export async function POST(request: Request) {
           },
           () => {
             // order cancelled; refreshed in final state event
-          }
+          },
+          parsed.coupon
         );
 
         const { model } = getLanguageModel();
         const system = buildGenieSystemPrompt(user, effectiveConstraints, {
           latestOrderId,
           usualSummary,
+          replyLanguage: isHinglishMessage(userText) ? "Hinglish" : "English",
         });
 
         // 4. Stream with retry + exponential backoff on 429 / rate limit errors.

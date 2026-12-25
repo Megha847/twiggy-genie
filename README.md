@@ -7,6 +7,16 @@ Food delivery commerce API, remote stateless MCP server (`/mcp`), and **Genie** 
 **Architecture & threat model:** [ARCHITECTURE.md](./ARCHITECTURE.md) · **Eval & red-team log:** [EVAL_NOTES.md](./EVAL_NOTES.md)  
 **Serverless region:** Singapore (`sin1`), pinned in [vercel.json](./vercel.json) beside Neon Postgres (`ap-southeast-1`).
 
+## Using the web app
+
+- Log in, create an account, or choose **Continue as guest**. Guests choose a city and food preferences, then enter their delivery name and address before reviewing an order. Guest profiles are created automatically and remain in the database.
+- Explore dishes and restaurants with rating and delivery-time filters. Your food preferences and default budget apply to the browse results.
+- Add dishes, open **View cart**, adjust quantities, and review the total. The demo offer **TWIGGY10** gives 10% off up to ₹100 on carts of ₹199 or more.
+- Genie can search, update the cart, apply or remove the offer, and prepare an order summary. Confirm the summary to place the order. Active orders appear on the home screen with progress updates.
+- Photos are representative of dishes or similar foods. See the [photo credits](./public/food-photos/README.md) and the app's **Photo credits** page.
+
+The evaluation results below describe the recorded December 22 run. They predate the guest checkout, offer and browse UI changes.
+
 ### Key Highlights
 - **Shared service-layer safety (`src/services/commerce.ts`):** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergen blocking + synonym normalization (`milk`, `nuts`, `prawns`, etc.), tightening-only session limits, city-scoped search, honest cross-city `CROSS_CITY_LONG_ETA` warning (hard-blocked by explicit `maxEtaMinutes`), closed-restaurant blocking, server-computed totals, hard `"under X"` limits, budget ack, and `>₹2,000` second confirmation.
 - **Zero prompt-injection leakage:** Restaurant `description` is never selected or returned anywhere (no hardcoded IDs). Genie dogfoods our real `/mcp` endpoint, never receives `place_order`, and strictly classifies replies so `"yes, but add..."` is treated as an edit, never a confirmation.

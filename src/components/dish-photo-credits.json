@@ -1,0 +1,100 @@
+{
+  "Rava Upma": {
+    "file": "dish-rava-upma",
+    "source": "https://commons.wikimedia.org/wiki/File:A_photo_of_Upma.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Thamizhpparithi Maari"
+  },
+  "Idli Sambar": {
+    "file": "dish-idli-sambar",
+    "source": "https://commons.wikimedia.org/wiki/File:Idli_Sambar.JPG",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+    "artist": "Soumya dey at English Wikipedia"
+  },
+  "Medu Vada": {
+    "file": "dish-medu-vada",
+    "source": "https://commons.wikimedia.org/wiki/File:Medu_Vada.JPG",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Lubnakarim06"
+  },
+  "Masala Dosa": {
+    "file": "dish-masala-dosa",
+    "source": "https://commons.wikimedia.org/wiki/File:Masala_Dosa_2023.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Yakshitha"
+  },
+  "Lemon Rice": {
+    "file": "dish-lemon-rice",
+    "source": "https://commons.wikimedia.org/wiki/File:Chitranna_and_Payasa.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Radhikapavan"
+  },
+  "Kung Pao Chicken": {
+    "file": "dish-kung-pao-chicken",
+    "source": "https://commons.wikimedia.org/wiki/File:Kung-pao-shanghai.jpg",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "artist": "Steven G. Johnson"
+  },
+  "Pav Bhaji": {
+    "file": "dish-pav-bhaji",
+    "source": "https://commons.wikimedia.org/wiki/File:Bambayya_Pav_bhaji.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Rupali Banarase"
+  },
+  "Millet Khichdi": {
+    "file": "dish-millet-khichdi",
+    "source": "https://commons.wikimedia.org/wiki/File:Dall_Khichdi.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Rpande"
+  },
+  "Gulab Jamun": {
+    "file": "dish-gulab-jamun",
+    "source": "https://commons.wikimedia.org/wiki/File:Gulab-jamun-wallpaper-1.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Sapra5379"
+  },
+  "Chole Bhature": {
+    "file": "dish-chole-bhature",
+    "source": "https://commons.wikimedia.org/wiki/File:Chole_Bhature_from_Nagpur.JPG",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Dheerajk88"
+  },
+  "Dal Makhani": {
+    "file": "dish-dal-makhani",
+    "source": "https://commons.wikimedia.org/wiki/File:Punjabi_style_Dal_Makhani.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Radhikamprabhu82"
+  },
+  "Rogan Josh": {
+    "file": "dish-rogan-josh",
+    "source": "https://commons.wikimedia.org/wiki/File:Rogan_Josh_Kashmiri.jpg",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "artist": "Spice Eats"
+  },
+  "Kadai Paneer": {
+    "file": "dish-kadai-paneer",
+    "source": "https://commons.wikimedia.org/wiki/File:Kadai_Paneer-Delhi-12.jpg",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "artist": "Koynadalmia"
+  },
+  "Veg Thali": {
+    "file": "dish-veg-thali",
+    "source": "https://commons.wikimedia.org/wiki/File:Vegetarian_Curry.jpeg",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "artist": "GracinhaMarco Abundo"
+  }
+}

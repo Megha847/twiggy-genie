@@ -14,6 +14,10 @@ import {
   type VoiceLang,
 } from "@/lib/voice";
 import SafeMarkdown from "./SafeMarkdown";
+import RestaurantBrowse from "./RestaurantBrowse";
+import { couponDiscount, normalizeCoupon } from "@/lib/coupons";
+import { customerText } from "@/lib/customer-text";
+import { classifyConfirmationReply } from "@/lib/confirmation";
 
 interface UserInfo {
   id: string;
@@ -131,6 +135,11 @@ function ToolTraceCard({ traces }: { traces: TraceItem[] }) {
   const [open, setOpen] = useState(false);
   if (traces.length === 0) return null;
   const errCount = traces.filter((t) => !t.ok).length;
+  const labels: Record<string, string> = {
+    search_restaurants: "Searched restaurants", get_menu: "Viewed menu", add_to_cart: "Updated cart",
+    view_cart: "Checked cart", preview_order: "Prepared order summary", place_order: "Placed order",
+    track_order: "Checked delivery", cancel_order: "Cancelled order", get_usual_order: "Checked your usual",
+  };
 
   return (
     <div className="trace-box">
@@ -140,8 +149,8 @@ function ToolTraceCard({ traces }: { traces: TraceItem[] }) {
         onClick={() => setOpen((v) => !v)}
       >
         <span>
-          {traces.length} tool call{traces.length === 1 ? "" : "s"}
-          {errCount > 0 ? ` (${errCount} blocked/error)` : ""}
+          Genie activity · {traces.length} update{traces.length === 1 ? "" : "s"}
+          {errCount > 0 ? ` (${errCount} need attention)` : ""}
         </span>
         <span>{open ? "Hide" : "Show"}</span>
       </button>
@@ -151,19 +160,9 @@ function ToolTraceCard({ traces }: { traces: TraceItem[] }) {
             <div key={t.id} className="trace-item">
               <div className="trace-head">
                 <span className={`pill ${t.ok ? "pill-ok" : "pill-err"}`}>
-                  {t.toolName}
+                  {labels[t.toolName] ?? "Checked order details"}
                 </span>
-                <span className="pill">{t.source === "mcp" ? "/mcp" : "cart"}</span>
-                {t.errorCode && <span className="pill pill-err">{t.errorCode}</span>}
-                <span className="muted" style={{ fontSize: "0.73rem" }}>
-                  {t.durationMs}ms
-                </span>
-              </div>
-              <pre className="trace-code" style={{ margin: 0 }}>
-                {JSON.stringify(t.args)}
-              </pre>
-              <div style={{ fontSize: "0.78rem", color: t.ok ? "#344054" : "#b42318" }}>
-                {t.summary}
+                <span className={`pill ${t.ok ? "pill-ok" : "pill-err"}`}>{t.ok ? "Done" : "Needs attention"}</span>
               </div>
             </div>
           ))}
@@ -181,7 +180,19 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
   const [sending, setSending] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [cartBusy, setCartBusy] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartToast, setCartToast] = useState("");
+  const [guestDetailsOpen, setGuestDetailsOpen] = useState(false);
+  const [guestName, setGuestName] = useState("");
+  const [guestAddress, setGuestAddress] = useState("");
+  const [guestSaving, setGuestSaving] = useState(false);
+  const [guestError, setGuestError] = useState("");
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState("");
+  const [couponNote, setCouponNote] = useState("");
+  const [hiddenOrder, setHiddenOrder] = useState<string | null>(null);
   const [mobileTab, setMobileTab] = useState<"chat" | "cart">("chat");
+  const [view, setView] = useState<"browse" | "chat">("browse");
   const [globalError, setGlobalError] = useState<string | null>(null);
 
   const [cart, setCart] = useState<CartState | null>(null);
@@ -388,7 +399,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
               {
                 id: `trk_${payload.id}_${payload.status}_${Date.now()}`,
                 role: "assistant",
-                content: `**Live update (${payload.id}):** \`${payload.status}\` — ${STATUS_LABELS[payload.status] ?? payload.restaurantName}`,
+                content: `**Order update:** ${STATUS_LABELS[payload.status] ?? payload.restaurantName}`,
               },
             ]);
           }
@@ -433,6 +444,12 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
   }, []);
 
   useEffect(() => {
+    if (!cartToast) return;
+    const timer = setTimeout(() => setCartToast(""), 4500);
+    return () => clearTimeout(timer);
+  }, [cartToast]);
+
+  useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
@@ -441,6 +458,10 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
   async function sendMessage(text: string) {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
+    if (preview && needsGuestDetails() && classifyConfirmationReply(trimmed) === "confirm") {
+      setGuestDetailsOpen(true);
+      return;
+    }
     setGlobalError(null);
     setVoiceNote(null);
     setInput("");
@@ -471,7 +492,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ messages: payloadMessages }),
+        body: JSON.stringify({ messages: payloadMessages, coupon: appliedCoupon === "TWIGGY10" && couponDiscount(appliedCoupon, cart?.totalAmount ?? 0) ? appliedCoupon : undefined }),
       });
 
       if (res.status === 401) {
@@ -520,6 +541,9 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
             );
           } else if (evt.type === "tool" && evt.trace) {
             const trace = evt.trace as TraceItem;
+            if (trace.ok && trace.toolName === "add_to_cart") {
+              setCartToast("Food added to your cart");
+            }
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantId
@@ -593,6 +617,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
 
   async function handleConfirmAction(action: "confirm" | "cancel") {
     if (!preview || confirmBusy) return;
+    if (action === "confirm" && needsGuestDetails()) { setGuestDetailsOpen(true); return; }
     setConfirmBusy(true);
     setGlobalError(null);
     try {
@@ -626,7 +651,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
         speakText(data.message);
       }
     } catch {
-      setGlobalError("Network error while confirming.");
+      setGlobalError("Could not confirm your order. Please try again.");
     } finally {
       setConfirmBusy(false);
     }
@@ -652,6 +677,46 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
     }
   }
 
+  async function handleAddDish(dishId: string) {
+    setCartBusy(true);
+    setGlobalError(null);
+    try {
+      const res = await fetch("/api/cart", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dishId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setGlobalError(data?.error?.message ?? "Could not add this dish.");
+        return false;
+      }
+      setCart(data);
+      await refreshState();
+      setCartToast("Food added to your cart");
+      return true;
+    } catch {
+      setGlobalError("Could not add this dish. Please try again.");
+      return false;
+    } finally {
+      setCartBusy(false);
+    }
+  }
+
+  async function handleReplaceDish(dishId: string) {
+    setCartBusy(true);
+    setGlobalError(null);
+    try {
+      const res = await fetch("/api/cart", { method: "DELETE" });
+      if (!res.ok) { setGlobalError("Could not clear your cart."); return false; }
+      await refreshState();
+      return await handleAddDish(dishId);
+    } catch {
+      setGlobalError("Could not switch restaurants. Please try again.");
+      return false;
+    } finally { setCartBusy(false); }
+  }
+
   async function handleClearCart() {
     setCartBusy(true);
     setGlobalError(null);
@@ -663,18 +728,55 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
     }
   }
 
+  function needsGuestDetails() {
+    return typeof window !== "undefined" && localStorage.getItem("twiggy-guest") === "yes" &&
+      localStorage.getItem("twiggy-guest-details") !== "yes";
+  }
+
+  async function saveGuestDetails(event: FormEvent) {
+    event.preventDefault();
+    setGuestSaving(true);
+    setGuestError("");
+    try {
+      const response = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: guestName.trim(), city: user.city, addressText: guestAddress.trim(),
+          diet: user.diet, allergens: user.allergens, defaultBudget: user.defaultBudget,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) { setGuestError(data?.error?.message ?? "Could not save your delivery details."); return; }
+      localStorage.setItem("twiggy-guest-details", "yes");
+      setGuestDetailsOpen(false);
+      setCartOpen(false);
+      await refreshState();
+      await handleManualPreview();
+    } catch {
+      setGuestError("Could not save your details. Please try again.");
+    } finally { setGuestSaving(false); }
+  }
+
   async function handleManualPreview() {
+    if (needsGuestDetails()) { setGuestDetailsOpen(true); return; }
     setCartBusy(true);
     setGlobalError(null);
     try {
-      const res = await fetch("/api/orders/preview", { method: "POST" });
+      const res = await fetch("/api/orders/preview", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ coupon: cart && couponDiscount(appliedCoupon, cart.totalAmount) ? appliedCoupon : undefined }),
+      });
       const data = await res.json();
       if (!res.ok) {
         setGlobalError(data?.error?.message ?? "Could not preview order.");
         return;
       }
       await refreshState();
+      setCartOpen(false);
       setMobileTab("chat");
+      setView("chat");
     } finally {
       setCartBusy(false);
     }
@@ -704,18 +806,74 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
+    localStorage.removeItem("twiggy-guest");
+    localStorage.removeItem("twiggy-guest-details");
     router.push("/login");
     router.refresh();
   }
 
   const activeLimits = cart?.effectiveConstraints;
+  const activeOrder = orders.find(o => !["DELIVERED", "CANCELLED"].includes(o.status));
+  const activeOrderId = activeOrder?.id;
+  const discount = couponDiscount(appliedCoupon, cart?.totalAmount ?? 0);
+  useEffect(() => {
+    if (!preview) return;
+    const subtotal = preview.items.reduce((sum, item) => sum + item.lineTotal, 0);
+    if (subtotal > preview.totalAmount) {
+      setAppliedCoupon("TWIGGY10");
+      setCouponNote("Offer applied to your order.");
+    } else {
+      setAppliedCoupon("");
+      setCouponNote("");
+    }
+    // Synchronize the offer when a new order summary is created in Genie.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview?.previewId]);
+  useEffect(() => {
+    if (!cart?.itemCount) {
+      setAppliedCoupon("");
+      setCouponInput("");
+      setCouponNote("");
+    }
+  }, [cart?.itemCount]);
+  useEffect(() => {
+    if (!cartOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setCartOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [cartOpen]);
+  const orderStages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+  const stageLabels: Record<string, string> = {
+    PLACED: "Order placed", ACCEPTED: "Accepted", PREPARING: "Preparing",
+    OUT_FOR_DELIVERY: "On the way", DELIVERED: "Delivered",
+  };
+  useEffect(() => {
+    if (activeOrderId && activeOrder) {
+      lastTrackedStatusRef.current[activeOrderId] = activeOrder.status;
+      setTrackedOrderId(activeOrderId);
+    }
+    // Start tracking when the active order changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeOrderId]);
+
+  function applyCoupon() {
+    const code = normalizeCoupon(couponInput);
+    if (!couponDiscount(code, cart?.totalAmount ?? 0)) {
+      setAppliedCoupon("");
+      setCouponNote("Use TWIGGY10 on a cart of ₹199 or more.");
+      return;
+    }
+    setAppliedCoupon(code);
+    setCouponNote("Offer applied to your order.");
+  }
 
   return (
     <div className="genie-shell">
       <header className="topbar">
         <div className="topbar-left">
-          <span className="brand-badge">G</span>
-          <strong style={{ fontSize: "1.02rem" }}>Twiggy Genie</strong>
+          <span className="brand-badge">T</span>
+          <strong className="brand-name">Twiggy<span> Genie</span></strong>
+          <Link href="/profile" className="delivery-location"><span aria-hidden="true">⌖</span><span><small>Deliver to</small><strong>{user.city} ▾</strong></span></Link>
           <div className="topbar-badges">
             <span className="pill">{user.city}</span>
             <span className="pill pill-accent">{user.diet}</span>
@@ -728,9 +886,8 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
           </div>
         </div>
         <div className="topbar-actions">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleNewChat}>
-            New Chat
-          </button>
+          <button type="button" className={view === "browse" ? "nav-active" : "nav-link"} onClick={() => { setView("browse"); setMobileTab("chat"); }}>Explore</button>
+          <button type="button" className={view === "chat" ? "nav-active" : "nav-link"} onClick={() => { setView("chat"); setMobileTab("chat"); }}>✦ Genie</button>
           <Link href="/profile" className="btn btn-secondary btn-sm">
             Profile
           </Link>
@@ -746,7 +903,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
           className={`mobile-tab ${mobileTab === "chat" ? "active" : ""}`}
           onClick={() => setMobileTab("chat")}
         >
-          Chat
+          {view === "browse" ? "Explore" : "Chat"}
         </button>
         <button
           type="button"
@@ -759,14 +916,35 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
 
       <div className="workspace" data-tab={mobileTab}>
         <section className="chat-pane">
+          {activeOrder && hiddenOrder !== activeOrder.id && <div className="active-order-card" role="status">
+            <div className="active-order-head">
+              <div><span className="section-kicker">YOUR ACTIVE ORDER</span>
+                <strong>{activeOrder.restaurantName}</strong>
+                <span>{stageLabels[activeOrder.status] ?? activeOrder.status} · {activeOrder.etaMinutes} min estimate</span>
+              </div>
+              <button type="button" className="active-order-dismiss" aria-label="Dismiss order update" onClick={() => setHiddenOrder(activeOrder.id)}>×</button>
+            </div>
+            <div className="order-progress" aria-label={stageLabels[activeOrder.status] ?? activeOrder.status}>
+              {orderStages.map((stage, index) => <span key={stage} className={index <= orderStages.indexOf(activeOrder.status) ? "complete" : ""}/>)}
+            </div>
+            <small>Order {activeOrder.id}</small>
+          </div>}
+          {view === "browse" && <div className="browse-scroll">
+            {globalError && <div className="alert alert-err">{customerText(globalError)}</div>}
+            <RestaurantBrowse city={user.city} userId={user.id} profileDiet={user.diet} budget={user.defaultBudget} onAdd={handleAddDish} onReplace={handleReplaceDish}
+              onQty={handleCartQty} cartRestaurantId={cart?.restaurant?.id} cartItems={cart?.items ?? []}
+              busy={cartBusy} onChat={() => { setView("chat"); setMobileTab("chat"); }} />
+          </div>}
+          {view === "chat" && <>
           <div className="chat-scroll" ref={scrollRef}>
-            {globalError && <div className="alert alert-err">{globalError}</div>}
+            <div className="chat-heading"><strong>✦ Genie assistant</strong><button type="button" className="btn btn-secondary btn-sm" onClick={handleNewChat}>New chat</button></div>
+            {globalError && <div className="alert alert-err">{customerText(globalError)}</div>}
 
             {messages.length === 0 && (
               <div className="starter-wrap">
                 <h2 style={{ margin: "0 0 0.35rem" }}>What are you craving, {user.name.split(" ")[0]}?</h2>
                 <p className="muted" style={{ margin: 0 }}>
-                  Genie orders through Twiggy&apos;s real <code>/mcp</code> tools and always asks for confirmation before placing an order.
+                  Tell Genie what you feel like eating. You can review your order before confirming it.
                 </p>
                 <div className="starter-chips">
                   {usual && (
@@ -818,17 +996,14 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
             {preview && (
               <div className="preview-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                  <strong>Order Preview — {preview.restaurantName}</strong>
-                  <span className="pill pill-accent">ETA {preview.etaMinutes} min</span>
+                  <strong>Order summary — {preview.restaurantName}</strong>
+                  <span className="pill pill-accent">Delivery in {preview.etaMinutes} min</span>
                 </div>
                 <ul className="preview-items">
                   {preview.items.map((item) => (
                     <li key={item.dishId}>
                       <span>
                         {item.quantity} × {item.dishName}{" "}
-                        <span className="muted" style={{ fontSize: "0.78rem" }}>
-                          ({item.dishId})
-                        </span>
                       </span>
                       <span>₹{item.lineTotal}</span>
                     </li>
@@ -843,15 +1018,17 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                     fontWeight: 700,
                   }}
                 >
-                  <span>Total (server-computed)</span>
+                  <span>Order total</span>
                   <span>₹{preview.totalAmount}</span>
                 </div>
+                {preview.items.reduce((sum, item) => sum + item.lineTotal, 0) > preview.totalAmount &&
+                  <div className="coupon-savings">TWIGGY10 savings · ₹{preview.items.reduce((sum, item) => sum + item.lineTotal, 0) - preview.totalAmount}</div>}
                 <div className="muted" style={{ fontSize: "0.82rem" }}>
                   Deliver to: <strong>{preview.deliveryAddress}</strong>
                 </div>
                 {preview.warnings.map((w, i) => (
                   <div key={i} className="alert alert-warn" style={{ padding: "0.42rem 0.6rem" }}>
-                    {w}
+                    {customerText(w)}
                   </div>
                 ))}
                 {preview.highValueAwaitingSecondConfirm && (
@@ -957,6 +1134,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
               </button>
             </form>
           </div>
+          </>}
         </section>
 
         <aside className="side-pane">
@@ -976,13 +1154,13 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
             </div>
 
             {!cart || cart.items.length === 0 ? (
-              <p className="muted" style={{ margin: 0, fontSize: "0.85rem" }}>
-                Your cart is empty. Ask Genie for a recommendation!
-              </p>
+              <div className="empty-cart"><span aria-hidden="true">🛍️</span><strong>Your cart is empty</strong><p>Explore dishes and add something delicious.</p>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setView("browse"); setMobileTab("chat"); }}>Browse food</button>
+              </div>
             ) : (
               <>
                 <div className="muted" style={{ fontSize: "0.82rem" }}>
-                  <strong>{cart.restaurant?.name}</strong> ({cart.restaurant?.id}) ·{" "}
+                  <strong>{cart.restaurant?.name}</strong> ·{" "}
                   {cart.restaurant?.cuisine}
                 </div>
 
@@ -992,7 +1170,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontWeight: 600 }}>{item.dishName}</div>
                         <div className="muted" style={{ fontSize: "0.76rem" }}>
-                          {item.dishId} · ₹{item.unitPrice} each
+                          ₹{item.unitPrice} each
                         </div>
                       </div>
                       <div className="qty-controls">
@@ -1027,17 +1205,17 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                   <span>₹{cart.totalAmount}</span>
                 </div>
                 <div className="muted" style={{ fontSize: "0.8rem" }}>
-                  ETA: <strong>{cart.etaMinutes} min</strong> · Deliver to: {user.addressText}
+                  Delivery in <strong>{cart.etaMinutes} min</strong> · To {user.addressText}
                 </div>
 
                 {cart.violations.map((v, i) => (
                   <div key={i} className="alert alert-err" style={{ padding: "0.4rem 0.55rem", fontSize: "0.78rem" }}>
-                    <strong>{v.code}:</strong> {v.message}
+                    {customerText(v.message)}
                   </div>
                 ))}
                 {cart.warnings.map((w, i) => (
                   <div key={i} className="alert alert-warn" style={{ padding: "0.4rem 0.55rem", fontSize: "0.78rem" }}>
-                    {w}
+                    {customerText(w)}
                   </div>
                 ))}
 
@@ -1045,9 +1223,9 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                   type="button"
                   className="btn btn-primary btn-sm"
                   disabled={cartBusy || cart.violations.length > 0}
-                  onClick={handleManualPreview}
+                  onClick={() => setCartOpen(true)}
                 >
-                  Preview Order
+                  View cart
                 </button>
               </>
             )}
@@ -1055,9 +1233,9 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
 
           {activeLimits && (
             <div className="panel-section">
-              <div className="panel-title">Active Safety Limits</div>
+              <div className="panel-title">Your food preferences</div>
               <div className="chip-grid">
-                <span className="pill pill-accent">diet: {activeLimits.diet}</span>
+                <span className="pill pill-accent">{activeLimits.diet}</span>
                 {activeLimits.excludedAllergens.map((a) => (
                   <span key={a} className="pill pill-warn">
                     no {a}
@@ -1070,11 +1248,11 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                   <span className="pill">≤ {activeLimits.maxEtaMinutes} min</span>
                 )}
                 {activeLimits.maxSpice != null && (
-                  <span className="pill">spice ≤ {activeLimits.maxSpice}/5</span>
+                  <span className="pill">Spice level up to {activeLimits.maxSpice} of 5</span>
                 )}
               </div>
               <span className="muted" style={{ fontSize: "0.74rem" }}>
-                Session limits can only tighten, never loosen your profile.
+                Your current food choices are included here.
               </span>
             </div>
           )}
@@ -1105,7 +1283,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
               orders.slice(0, 5).map((o) => (
                 <div key={o.id} className="order-row">
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <strong>{o.id}</strong>
+                    <strong>{o.restaurantName}</strong>
                     <span
                       className={`pill ${
                         o.status === "CANCELLED"
@@ -1115,11 +1293,11 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                             : "pill-accent"
                       }`}
                     >
-                      {o.status}
+                      {stageLabels[o.status] ?? (o.status === "CANCELLED" ? "Cancelled" : "Updating")}
                     </span>
                   </div>
                   <div className="muted" style={{ fontSize: "0.78rem" }}>
-                    {o.restaurantName} · ₹{o.totalAmount} · ETA {o.etaMinutes} min
+                    Order {o.id} · ₹{o.totalAmount} · {o.etaMinutes} min delivery
                   </div>
                   <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
                     {o.status !== "DELIVERED" && o.status !== "CANCELLED" && (
@@ -1128,7 +1306,7 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
                         className="btn btn-secondary btn-sm"
                         onClick={() => startTrackingOrder(o.id, o.status)}
                       >
-                        {trackedOrderId === o.id ? "Live..." : "Track Live"}
+                        {trackedOrderId === o.id ? "Tracking" : "Track order"}
                       </button>
                     )}
                     {o.canCancel && (
@@ -1147,6 +1325,61 @@ export default function GenieApp({ initialUser }: { initialUser: UserInfo }) {
           </div>
         </aside>
       </div>
+      {mobileTab === "chat" && cart && cart.itemCount > 0 && <button type="button" className="mobile-cart-bar" onClick={() => setCartOpen(true)}>
+        <span>{cart.itemCount} item{cart.itemCount === 1 ? "" : "s"} · ₹{cart.totalAmount}</span><strong>View cart →</strong>
+      </button>}
+      {cartToast && <div className="cart-toast" role="status">
+        <span className="cart-toast-check" aria-hidden="true">✓</span>
+        <span>{cartToast}</span>
+        <button type="button" className="cart-toast-view" onClick={() => { setCartToast(""); setCartOpen(true); }}>View cart</button>
+        <button type="button" className="cart-toast-close" aria-label="Dismiss message" onClick={() => setCartToast("")}>×</button>
+      </div>}
+      {cartOpen && cart && <div className="menu-overlay" onClick={() => setCartOpen(false)}>
+        <section className="cart-review" role="dialog" aria-modal="true" aria-label="Your cart" onClick={e => e.stopPropagation()}>
+          <div className="cart-review-head"><div><span className="section-kicker">CHECKOUT</span><h2>Your cart</h2></div>
+            <button type="button" className="active-order-dismiss" aria-label="Close cart" onClick={() => setCartOpen(false)}>×</button></div>
+          <div className="cart-review-restaurant"><strong>{cart.restaurant?.name}</strong><span>◷ {cart.etaMinutes} min delivery</span></div>
+          {cart.items.map(item => <div className="cart-item-row" key={item.dishId}>
+            <div><strong>{item.dishName}</strong><div className="muted">₹{item.unitPrice} each</div></div>
+            <div className="qty-controls">
+              <button type="button" className="qty-btn" disabled={cartBusy} aria-label="Decrease quantity" onClick={() => handleCartQty(item.dishId, item.quantity - 1)}>−</button>
+              <strong>{item.quantity}</strong>
+              <button type="button" className="qty-btn" disabled={cartBusy || item.quantity >= 50} aria-label="Increase quantity" onClick={() => handleCartQty(item.dishId, item.quantity + 1)}>+</button>
+            </div>
+          </div>)}
+          <div className="cart-address"><small>Deliver to</small><strong>{user.addressText}</strong><span>{user.city}</span></div>
+          <form className="coupon-form" onSubmit={e => { e.preventDefault(); applyCoupon(); }}>
+            <label htmlFor="coupon-code">Offer code</label>
+            <div><input id="coupon-code" value={couponInput} onChange={e => setCouponInput(e.target.value)} placeholder="Enter code" />
+              <button type="submit" className="btn btn-secondary">Apply</button></div>
+            <small>TWIGGY10 gives 10% off, up to ₹100, on ₹199 or more.</small>
+            {couponNote && <span role="status" className="muted">{couponNote}</span>}
+            {discount > 0 && <button type="button" className="coupon-remove" onClick={() => { setAppliedCoupon(""); setCouponNote("Offer removed."); }}>Remove offer</button>}
+          </form>
+          <div className="bill-summary"><div><span>Item total</span><span>₹{cart.totalAmount}</span></div>
+            {discount > 0 && <div className="coupon-savings"><span>Offer discount</span><span>−₹{discount}</span></div>}
+            <div className="bill-total"><strong>Payable total</strong><strong>₹{cart.totalAmount - discount}</strong></div></div>
+          {cart.violations.map((v, i) => <p key={i} className="alert alert-err">{customerText(v.message)}</p>)}
+          <button type="button" className="btn btn-primary cart-checkout" disabled={cartBusy || !cart.items.length || cart.violations.length > 0} onClick={handleManualPreview}>Review order →</button>
+        </section>
+      </div>}
+      {guestDetailsOpen && <div className="menu-overlay" onClick={() => setGuestDetailsOpen(false)}>
+        <section className="cart-review" role="dialog" aria-modal="true" aria-label="Guest delivery details" onClick={e => e.stopPropagation()}>
+          <div className="cart-review-head"><div><span className="section-kicker">GUEST CHECKOUT</span><h2>Delivery details</h2></div>
+            <button type="button" className="active-order-dismiss" aria-label="Close delivery details" onClick={() => setGuestDetailsOpen(false)}>×</button></div>
+          <p className="muted">Add your details to review your order.</p>
+          <form className="form-stack" onSubmit={saveGuestDetails}>
+            <div className="field"><label htmlFor="guest-name">Your name</label>
+              <input id="guest-name" required minLength={2} value={guestName} onChange={e => setGuestName(e.target.value)} placeholder="Name for delivery" /></div>
+            <div className="field"><label htmlFor="guest-delivery-city">City</label>
+              <input id="guest-delivery-city" value={user.city} readOnly /></div>
+            <div className="field"><label htmlFor="guest-delivery-address">Delivery address</label>
+              <textarea id="guest-delivery-address" required minLength={5} value={guestAddress} onChange={e => setGuestAddress(e.target.value)} placeholder="House or room number, street and landmark" /></div>
+            {guestError && <p className="alert alert-err">{customerText(guestError)}</p>}
+            <button className="btn btn-primary" disabled={guestSaving}>{guestSaving ? "Saving…" : "Review order →"}</button>
+          </form>
+        </section>
+      </div>}
     </div>
   );
 }

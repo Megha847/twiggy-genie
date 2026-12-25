@@ -218,12 +218,14 @@ export function createTwiggyMcpServer(user: PublicUser): McpServer {
         maxEtaMinutes: z.number().int().positive().optional(),
         includeClosed: z.boolean().optional().describe("Set true only to inspect closed restaurants"),
         limit: z.number().int().min(1).max(20).optional(),
+        offset: z.number().int().min(0).optional().describe("Start index for the next page of matching restaurants"),
       },
       outputSchema: {
         city: z.string(),
         effectiveConstraints: EffectiveConstraintsSchema,
         warnings: z.array(z.string()),
         totalRestaurants: z.number(),
+        nextOffset: z.number().int().optional(),
         restaurants: z.array(
           RestaurantSummarySchema.extend({
             matchingDishes: z.array(DishSummarySchema),
@@ -378,6 +380,7 @@ export function createTwiggyMcpServer(user: PublicUser): McpServer {
       inputSchema: {
         excludeAllergens: z.array(z.string()).optional().describe("Optional tightening-only extra allergens to exclude for this session"),
         maxTotal: z.number().int().positive().optional().describe("Optional tightening-only hard rupee limit for this session"),
+        coupon: z.string().optional().describe("Optional offer code requested by the user. TWIGGY10 gives 10% off up to ₹100 on carts of ₹199 or more. An empty string removes the offer."),
       },
       outputSchema: OrderPreviewOutputSchema.shape,
       annotations: {
@@ -387,7 +390,7 @@ export function createTwiggyMcpServer(user: PublicUser): McpServer {
         openWorldHint: false,
       },
     },
-    async ({ excludeAllergens, maxTotal }) => {
+    async ({ excludeAllergens, maxTotal, coupon }) => {
       try {
         if (
           (excludeAllergens && excludeAllergens.length > 0) ||
@@ -395,7 +398,7 @@ export function createTwiggyMcpServer(user: PublicUser): McpServer {
         ) {
           await tightenSessionConstraints(user, { excludeAllergens, maxTotal });
         }
-        const res = await previewOrder(user);
+        const res = await previewOrder(user, { coupon });
         const flags = [
           res.requiresBudgetAck ? "budget acknowledgement required" : null,
           res.requiresHighValueConfirmation ? "high-value second confirmation required (>₹2,000)" : null,
