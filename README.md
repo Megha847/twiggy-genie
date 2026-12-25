@@ -21,7 +21,7 @@ The evaluation results below describe the recorded December 22 run. They predate
 
 The [25-intent live run](./eval-results/food-flow.json) recorded 24/25 passes, zero detected food constraint violations, 2.8 average tool calls, and p50/p95 latency of 11.1/25.0 seconds. Estimated token cost was $0.049 using the reference rates in the script. This is a limited functional check, not a comprehensive assessment.
 
-Intent 15 exhausted the tool-step budget while searching for chicken biryani. The prompt now directs Genie to stop searching once it finds a matching dish, add the requested quantity, and prepare the summary. A separate regression result is recorded in [food-flow-regression.json](./eval-results/food-flow-regression.json) when the rerun completes.
+Intent 15 exhausted the tool-step budget while searching for chicken biryani in Delhi. The [regression run](./eval-results/food-flow-regression.json) also failed the expected-preview check. The supplied dataset has chicken biryani in Hyderabad, Chennai and Mumbai, but no matching dish in Delhi. Genie now answers straightforward dish-and-quantity requests directly and reports when the requested dish is unavailable. The evaluator still counts this case as a failed preview expectation.
 
 Run the functional check with `node scripts/eval-food-flow.mjs`. Set `EVAL_BASE_URL`, `EVAL_COUNT`, `EVAL_IDS` or `EVAL_OUT` to customize the target, selection and output.
 

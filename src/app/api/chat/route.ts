@@ -246,6 +246,13 @@ export async function POST(request: Request) {
               restaurants?: Array<{ matchingDishes: Array<{ id: string; name: string }> }>;
             } | undefined;
             const dish = data?.restaurants?.flatMap(r => r.matchingDishes)[0];
+            if (!search.isError && data && !dish) {
+              const orders = await listOrders(user, { limit: 10 });
+              send({ type: "text-delta", text: `I couldn’t find ${quantityRequest[1]!.trim()} available in ${user.city}. Would you like to try a different dish?` });
+              send({ type: "state", cart: currentCart, preview: activePreview, orders });
+              send({ type: "done" });
+              return;
+            }
             if (!search.isError && dish) {
               const add = await callFoodTool("add_to_cart", { dishId: dish.id, quantity }, "Updated cart");
               if (!add.isError) {

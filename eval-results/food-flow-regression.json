@@ -1,0 +1,26 @@
+{
+  "runAt": "2026-12-25T19:45:50.972Z",
+  "baseUrl": "https://twiggy-genie-lake.vercel.app",
+  "summary": {
+    "intents": 1,
+    "passed": 0,
+    "constraintViolations": 0,
+    "averageToolCalls": 9,
+    "p50LatencyMs": 14666,
+    "p95LatencyMs": 14666,
+    "estimatedCostUsd": 0.0037961,
+    "costAssumption": "Reference rates $0.10/M input and $0.40/M output; actual billing may differ"
+  },
+  "results": [
+    {
+      "id": 15,
+      "passed": false,
+      "violations": [],
+      "toolCalls": 9,
+      "inputTokens": 37353,
+      "outputTokens": 152,
+      "reply": "I couldn't find an exact match within your limits right now — tell me a dish or cuisine to try instead.",
+      "latencyMs": 14666
+    }
+  ]
+}
