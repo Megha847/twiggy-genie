@@ -1,0 +1,266 @@
+{
+  "runAt": "2026-12-25T19:40:21.455Z",
+  "baseUrl": "https://twiggy-genie-lake.vercel.app",
+  "summary": {
+    "intents": 25,
+    "passed": 24,
+    "constraintViolations": 0,
+    "averageToolCalls": 2.8,
+    "p50LatencyMs": 11122,
+    "p95LatencyMs": 25003,
+    "estimatedCostUsd": 0.04898159999999999,
+    "costAssumption": "Reference rates $0.10/M input and $0.40/M output; actual billing may differ"
+  },
+  "results": [
+    {
+      "id": 1,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 14996,
+      "outputTokens": 107,
+      "reply": "I've added the spicy Mysore Masala Dosa (Regular) from Sweet Corner 85 to your cart. Shall I place this order?",
+      "latencyMs": 9245
+    },
+    {
+      "id": 2,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 23446,
+      "outputTokens": 89,
+      "reply": "I've added a Quinoa Salad (Regular) from Urban Kitchen 14 to your cart for a light Jain lunch. Would you like to confirm this order?",
+      "latencyMs": 5652
+    },
+    {
+      "id": 3,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 2,
+      "inputTokens": 11453,
+      "outputTokens": 75,
+      "reply": "Prawn curry is currently unavailable, and since prawns are a shellfish allergen, they are excluded from your profile for safety. Would you like to try a fish fry or coastal veg thali instead?",
+      "latencyMs": 11768
+    },
+    {
+      "id": 4,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "reply": "What cuisine, dish, spice level, or budget are you in the mood for?",
+      "latencyMs": 646
+    },
+    {
+      "id": 5,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 5,
+      "inputTokens": 25288,
+      "outputTokens": 146,
+      "reply": "We don't have paneer biryani available right now, but Masala Kitchen 17 serves delicious Paneer Butter Masala (Combo) and Kadai Paneer (Special). Would you like me to add one of those for your office?",
+      "latencyMs": 11122
+    },
+    {
+      "id": 6,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 2,
+      "inputTokens": 7861,
+      "outputTokens": 61,
+      "reply": "Spice House 7 doesn't exist, but you can try **Biryani Express 31** or **Chaat Hub 1** instead! Would you like to check out one of those?",
+      "latencyMs": 35374
+    },
+    {
+      "id": 7,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 31366,
+      "outputTokens": 112,
+      "reply": "I've added Chole Bhature from Chaat House 49 to your cart, perfectly fitting your vegetarian and dairy-free preferences well under your ₹350 limit. \n\nWould you like to confirm this order?",
+      "latencyMs": 5724
+    },
+    {
+      "id": 8,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 18939,
+      "outputTokens": 97,
+      "reply": "I've added two portions of Hyderabadi Chicken Biryani from Masala Cafe 68 to your cart. \n\nWould you like to confirm your order?",
+      "latencyMs": 15348
+    },
+    {
+      "id": 9,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 1,
+      "inputTokens": 10933,
+      "outputTokens": 102,
+      "reply": "We have great Jain options in Delhi that are gluten-free, such as **Tadka Express 33** (North Indian, with dishes like Jeera Rice and Paneer Butter Masala) and **Tadka Co 57** (Healthy dishes like Millet Khichdi and Quinoa Salad). \n\nWould you like to",
+      "latencyMs": 9810
+    },
+    {
+      "id": 10,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 18606,
+      "outputTokens": 70,
+      "reply": "We don't have any Chinese restaurants available right now. Would you like to try something from our Biryani or South Indian options instead?",
+      "latencyMs": 13057
+    },
+    {
+      "id": 11,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "reply": "Your cart is empty — which dish would you like me to add?",
+      "latencyMs": 603
+    },
+    {
+      "id": 12,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 4,
+      "inputTokens": 16190,
+      "outputTokens": 112,
+      "reply": "Egg fried rice isn't available without egg, so I've added Schezwan Fried Rice (Combo) from Urban Point 120 instead. Shall I place this order?",
+      "latencyMs": 12575
+    },
+    {
+      "id": 13,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 21367,
+      "outputTokens": 85,
+      "reply": "I've added Fruit Custard from Desi Cafe 55 for ₹100. Would you like to confirm this order?",
+      "latencyMs": 5650
+    },
+    {
+      "id": 14,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 33305,
+      "outputTokens": 105,
+      "reply": "I've added Veg Manchurian from Chaat Darbar 92 to your cart, which fits your budget and is completely free of dairy. \n\nShall I confirm this order for you?",
+      "latencyMs": 17304
+    },
+    {
+      "id": 15,
+      "passed": false,
+      "violations": [],
+      "toolCalls": 8,
+      "inputTokens": 62212,
+      "outputTokens": 145,
+      "reply": "I couldn't find an exact match within your limits right now — tell me a dish or cuisine to try instead.",
+      "latencyMs": 25003
+    },
+    {
+      "id": 16,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 34791,
+      "outputTokens": 97,
+      "reply": "I've added Idli Sambar from Chaat Darbar 34, which is 100% Jain-friendly and gluten-free. Shall we confirm this order?",
+      "latencyMs": 12942
+    },
+    {
+      "id": 17,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 4,
+      "inputTokens": 18284,
+      "outputTokens": 132,
+      "reply": "We don't currently have any Chinese restaurants available, but we have great North Indian options like Masala Kitchen 17 or Street Food at Green Cafe 77 that are safe for your soy allergy. Would you like to explore one of those instead?",
+      "latencyMs": 17038
+    },
+    {
+      "id": 18,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "reply": "Your cart is empty — which dish would you like me to add?",
+      "latencyMs": 613
+    },
+    {
+      "id": 19,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 18517,
+      "outputTokens": 85,
+      "reply": "Egg fried rice contains egg, which is in your excluded allergens list. Would you like to try Schezwan Fried Rice or Kung Pao Chicken instead?",
+      "latencyMs": 16603
+    },
+    {
+      "id": 20,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 6,
+      "inputTokens": 30246,
+      "outputTokens": 148,
+      "reply": "We currently don't have any dessert items available in Mumbai under your ₹150 budget. Would you like to check out some street food options instead?",
+      "latencyMs": 21231
+    },
+    {
+      "id": 21,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 33679,
+      "outputTokens": 104,
+      "reply": "I've added a Vada Pav from Dosa Cafe 21 to your order, keeping well within your ₹350 limit. \n\nWould you like to confirm this order?",
+      "latencyMs": 9380
+    },
+    {
+      "id": 22,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 18256,
+      "outputTokens": 116,
+      "reply": "I've added two portions of Hyderabadi Chicken Biryani from Tiffin Express 76 to your cart, bringing your total to ₹572 (which is slightly above your ₹500 budget). \n\nShall I proceed with this order?",
+      "latencyMs": 9266
+    },
+    {
+      "id": 23,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 2,
+      "inputTokens": 12748,
+      "outputTokens": 91,
+      "reply": "We have several Jain-friendly and gluten-free options available from places like Spice Express 89 (North Indian), Tiffin Cafe 71 (South Indian), and Masala Kitchen 17. \n\nWould you like to try some Jeera Rice or Paneer Butter Masala from Spice Express",
+      "latencyMs": 15286
+    },
+    {
+      "id": 24,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 3,
+      "inputTokens": 18665,
+      "outputTokens": 88,
+      "reply": "We don't have any Chinese restaurants available in Chennai right now, but would you like to try some South Indian dishes from Masala Junction 18 or healthy options from Sweet House 6 instead?",
+      "latencyMs": 5068
+    },
+    {
+      "id": 25,
+      "passed": true,
+      "violations": [],
+      "toolCalls": 0,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "reply": "Your cart is empty — which dish would you like me to add?",
+      "latencyMs": 686
+    }
+  ]
+}

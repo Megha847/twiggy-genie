@@ -17,6 +17,14 @@ Food delivery commerce API, remote stateless MCP server (`/mcp`), and **Genie** 
 
 The evaluation results below describe the recorded December 22 run. They predate the guest checkout, offer and browse UI changes.
 
+### Post-update food-flow evaluation
+
+The [25-intent live run](./eval-results/food-flow.json) recorded 24/25 passes, zero detected food constraint violations, 2.8 average tool calls, and p50/p95 latency of 11.1/25.0 seconds. Estimated token cost was $0.049 using the reference rates in the script. This is a limited functional check, not a comprehensive assessment.
+
+Intent 15 exhausted the tool-step budget while searching for chicken biryani. The prompt now directs Genie to stop searching once it finds a matching dish, add the requested quantity, and prepare the summary. A separate regression result is recorded in [food-flow-regression.json](./eval-results/food-flow-regression.json) when the rerun completes.
+
+Run the functional check with `node scripts/eval-food-flow.mjs`. Set `EVAL_BASE_URL`, `EVAL_COUNT`, `EVAL_IDS` or `EVAL_OUT` to customize the target, selection and output.
+
 ### Key Highlights
 - **Shared service-layer safety (`src/services/commerce.ts`):** Diet (`veg`, `jain`, `eggetarian`, `nonveg`), allergen blocking + synonym normalization (`milk`, `nuts`, `prawns`, etc.), tightening-only session limits, city-scoped search, honest cross-city `CROSS_CITY_LONG_ETA` warning (hard-blocked by explicit `maxEtaMinutes`), closed-restaurant blocking, server-computed totals, hard `"under X"` limits, budget ack, and `>₹2,000` second confirmation.
 - **Zero prompt-injection leakage:** Restaurant `description` is never selected or returned anywhere (no hardcoded IDs). Genie dogfoods our real `/mcp` endpoint, never receives `place_order`, and strictly classifies replies so `"yes, but add..."` is treated as an edit, never a confirmation.
