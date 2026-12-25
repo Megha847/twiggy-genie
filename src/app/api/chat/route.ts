@@ -225,6 +225,44 @@ export async function POST(request: Request) {
         }
 
         const effectiveConstraints = await getSessionConstraints(user);
+        // Straightforward "dish for two" requests can use the same ordering tools
+        // without spending the model's entire step budget on repeated searches.
+        const quantityRequest = userText.match(/^(?:order\s+|get\s+me\s+)?([a-z][a-z\s]{2,60}?)\s+for\s+(two|three|four|five|\d{1,2})[.!]?$/i);
+        if (quantityRequest && currentCart.itemCount === 0) {
+          const words: Record<string, number> = { two: 2, three: 3, four: 4, five: 5 };
+          const quantity = words[quantityRequest[2]!.toLowerCase()] ?? Number(quantityRequest[2]);
+          if (quantity >= 1 && quantity <= 50) {
+            const callFoodTool = async (name: string, args: Record<string, string | number>, summary: string) => {
+              const started = Date.now();
+              const result = await mcp.client.callTool({ name, arguments: args });
+              send({ type: "tool", trace: {
+                id: `food_${name}_${started}`, toolName: name, source: "mcp", args,
+                ok: !result.isError, summary, durationMs: Date.now() - started,
+              } });
+              return result;
+            };
+            const search = await callFoodTool("search_restaurants", { query: quantityRequest[1]!.trim(), limit: 20 }, "Searched restaurants");
+            const data = search.structuredContent as {
+              restaurants?: Array<{ matchingDishes: Array<{ id: string; name: string }> }>;
+            } | undefined;
+            const dish = data?.restaurants?.flatMap(r => r.matchingDishes)[0];
+            if (!search.isError && dish) {
+              const add = await callFoodTool("add_to_cart", { dishId: dish.id, quantity }, "Updated cart");
+              if (!add.isError) {
+                const summary = await callFoodTool("preview_order", {}, "Prepared order summary");
+                const [cart, preview, orders] = await Promise.all([
+                  viewCart(user), getLatestActivePreview(user), listOrders(user, { limit: 10 }),
+                ]);
+                send({ type: "text-delta", text: summary.isError
+                  ? `I added ${quantity} × ${dish.name}. Please check your cart before continuing.`
+                  : `I added ${quantity} × ${dish.name} for you. Please review the order summary and confirm when ready.` });
+                send({ type: "state", cart, preview, orders });
+                send({ type: "done" });
+                return;
+              }
+            }
+          }
+        }
         const [recentOrders, usual] = await Promise.all([
           listOrders(user, { limit: 3 }),
           getYourUsual(user),
