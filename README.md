@@ -17,6 +17,14 @@ Food delivery commerce API, remote stateless MCP server (`/mcp`), and **Genie** 
 
 The evaluation results below describe the recorded December 22 run. They predate the guest checkout, offer and browse UI changes.
 
+### Submission notes
+
+- **Setup** — Follow Local Development below. Copy `.env.example` to `.env` and supply your own database and model-provider settings.
+- **Web access** — There are no shared demo passwords. Create an account at `/signup` or choose **Continue as guest** at `/guest`.
+- **MCP test access** — Use the test-token instructions below to create a fresh profile and bearer token.
+- **Feature status** — The app includes catalogue browsing, profile filters, cart editing, order review, tracking, cancellation, guest checkout and a demo coupon. Genie supports chat and browser-dependent voice input and output. Guest checkout has not been independently exercised in a full browser session.
+- **AI usage log** — Codex assisted with the restaurant-style UI, photo selection and attribution, cart and coupon flow, guest checkout, Genie language and ordering behavior, and the live food-flow evaluation and follow-up fixes. Gemini or Groq supplies the runtime chat model according to deployment configuration. Review the code and recorded results before making any personal authorship or understanding declaration.
+
 ### Post-update food-flow evaluation
 
 The [25-intent live run](./eval-results/food-flow.json) recorded 24/25 passes, zero detected food constraint violations, 2.8 average tool calls, and p50/p95 latency of 11.1/25.0 seconds. Estimated token cost was $0.049 using the reference rates in the script. This is a limited functional check, not a comprehensive assessment.

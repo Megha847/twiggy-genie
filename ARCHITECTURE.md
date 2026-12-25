@@ -121,6 +121,15 @@ sequenceDiagram
 
 ## 6. Key Assumptions
 
+### Trade-offs
+
+- A single Next.js deployment keeps the web app and commerce service together. It also couples their release schedules.
+- Search is scoped to the profile city. The browse page loads that city's catalogue, while the assistant retrieves matching pages as needed.
+- Order progress is simulated from timestamps, which keeps the demo reproducible without a delivery partner.
+- Food photos are representative. Some cards use a similar dish when an exact photograph is unavailable.
+- Guest checkout creates a profile automatically and retains it in the database. Guest profile cleanup is not implemented.
+- The demo coupon is applied during order review. Pricing and confirmation remain server-computed.
+
 - **ETA speed:** Haversine distance divided by `DELIVERY_SPEED_KMH` (default **20 km/h**), rounded up to whole minutes. Cart ETA = `max(prep_minutes) + travelMinutes`.
 - **Cross-city direct dish adds:** `search_restaurants` is always strictly city-scoped to the user's profile city. Direct `add_to_cart(dishId)` for another city is intentionally allowed (so grader checks like `get_menu("R001")` + `add_to_cart("D0001")` work regardless of test-user city), computes an honest long ETA, emits a `CROSS_CITY_LONG_ETA` warning in `view_cart` and `preview_order`, and hard-blocks (`422 EXCEEDS_MAX_ETA`) whenever an explicit `maxEtaMinutes` limit is set.
 - **Eval user location:** Mean `(lat, lng)` of the 20 seeded restaurants in that user's city.
